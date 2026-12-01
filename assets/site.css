@@ -1148,3 +1148,26 @@ h1,h2,h3,h4,.hero-title,.showcase-label,.story .step-txt time{font-family:var(--
 .soon-socials{justify-content:center;margin-top:16px}
 @keyframes soon-trail{from{opacity:.55;transform:scaleX(.7)}to{opacity:1;transform:scaleX(1)}}
 @media (prefers-reduced-motion:reduce){.soon-anim .success-trail,.soon-clock-sec,.soon-clock-min{animation:none}}
+
+/* The Smal Times : fil chronologique des newsletters (date mise en avant, ligne + point violet) */
+.nl-sec{padding-top:clamp(24px,4vw,48px)}
+.nl-timeline{list-style:none;margin:0;padding:0;position:relative;display:grid;gap:clamp(40px,6vw,72px)}
+.nl-timeline::before{content:"";position:absolute;left:150px;top:12px;bottom:12px;width:2px;background:linear-gradient(var(--violet-2),rgba(122,62,224,.15))}
+.nl-item{position:relative;display:grid;grid-template-columns:130px 1fr;column-gap:56px;align-items:start}
+.nl-item::before{content:"";position:absolute;left:144px;top:22px;width:14px;height:14px;border-radius:50%;background:var(--violet-3);box-shadow:0 0 0 5px rgba(122,62,224,.25),0 0 18px 4px rgba(183,148,255,.55)}
+.nl-date{position:sticky;top:110px;display:grid;justify-items:end;text-align:right;color:var(--violet-3);gap:4px}
+.nl-day{font:700 clamp(44px,5vw,60px)/.9 var(--impact);color:var(--head);letter-spacing:.01em}
+.nl-month{font:700 12px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--violet-3)}
+.nl-item .event{gap:16px}
+.nl-item .event dl.dl-3>div{padding:14px 16px;border:1px solid rgba(183,148,255,.22);border-radius:14px;background:rgba(122,62,224,.1)}
+.nl-item .event dt{color:var(--violet-3)}
+.nl-item .event-gallery img{border-radius:14px;transition:transform .4s var(--ease),filter .4s}
+.nl-item .event-gallery img:hover{transform:scale(1.03);filter:brightness(1.08)}
+@media (max-width:760px){
+ .nl-timeline::before{left:7px}
+ .nl-item{grid-template-columns:1fr;padding-left:32px;row-gap:14px}
+ .nl-item::before{left:1px;top:6px}
+ .nl-date{position:static;justify-items:start;text-align:left;grid-auto-flow:column;align-items:baseline;justify-content:start;gap:8px}
+ .nl-day{font-size:34px}
+}
+@media (prefers-reduced-motion:reduce){.nl-item .event-gallery img{transition:none}.nl-item .event-gallery img:hover{transform:none}}
