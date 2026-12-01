@@ -1148,3 +1148,78 @@ h1,h2,h3,h4,.hero-title,.showcase-label,.story .step-txt time{font-family:var(--
 .soon-socials{justify-content:center;margin-top:16px}
 @keyframes soon-trail{from{opacity:.55;transform:scaleX(.7)}to{opacity:1;transform:scaleX(1)}}
 @media (prefers-reduced-motion:reduce){.soon-anim .success-trail,.soon-clock-sec,.soon-clock-min{animation:none}}
+
+/* The Smal Times : journal de bord éditorial, fond noir mat. Photo de fond limitée au bandeau du haut.
+   Les arrondis sont voulus pour cette page : ils passent outre la règle « angles carrés » globale. */
+.nl-kpis{list-style:none;display:flex;flex-wrap:wrap;margin:clamp(28px,4vw,44px) 0 0;padding:0}
+.nl-kpis li{display:grid;gap:8px;padding:0 clamp(18px,3vw,36px);border-left:1px solid rgba(255,255,255,.18);font:600 15px/1.2 var(--sans);color:var(--head)}
+.nl-kpis li:first-child{padding-left:0;border-left:0}
+.nl-kpis span{font:600 10px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:var(--violet-3)}
+.backdrop~.nl-sec{position:relative;z-index:1;padding-top:0;background:#08080a;text-shadow:none}
+.nl-sec::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:clamp(100px,14vw,180px);background:linear-gradient(180deg,rgba(8,8,10,0),#08080a);pointer-events:none}
+.nl-nav{position:sticky;top:72px;z-index:5;margin-bottom:clamp(40px,6vw,72px);background:#08080a;border-block:1px solid rgba(255,255,255,.08)}
+.nl-nav .wrap{display:flex;gap:28px;overflow-x:auto;scrollbar-width:none}
+.nl-nav a{flex:none;padding:16px 0;border-bottom:1px solid transparent;font:600 11px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:#8b8b96;text-decoration:none;transition:color .25s,border-color .25s}
+.nl-nav a:hover,.nl-nav a:focus-visible,.nl-nav a:first-child{color:var(--head);border-color:var(--violet-2)}
+.nl-month{position:relative;scroll-margin-top:140px}
+.nl-month+.nl-month{margin-top:var(--sec-y-tight)}
+.nl-watermark{position:absolute;z-index:0;top:-.32em;left:-.04em;margin:0;font:400 clamp(5rem,14vw,13rem)/1 var(--impact);text-transform:uppercase;color:#111116;white-space:nowrap;pointer-events:none;user-select:none}
+.nl-month-head{position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding-top:clamp(56px,8vw,120px);margin-bottom:clamp(36px,5vw,56px)}
+.nl-month-name{margin:0;padding-bottom:12px;border-bottom:2px solid var(--violet-2);font:400 clamp(30px,3.6vw,46px)/1 var(--impact);text-transform:uppercase;color:#fff}
+.nl-month-count{margin:0 0 4px;font:600 11px/1.4 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:#a1a1aa;text-align:right}
+.nl-list{position:relative;z-index:1;list-style:none;margin:0;padding:0;display:block}
+.nl-list::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1px;background:rgba(255,255,255,.12)}
+.nl-item{position:relative;display:grid;grid-template-columns:150px 1fr;column-gap:clamp(28px,4vw,56px);padding:0 0 clamp(40px,5vw,64px)}
+/* rendu différé : le navigateur ne calcule que les chroniques proches de l'écran (page rapide même avec 20+ éditions) */
+.nl-item{content-visibility:auto;contain-intrinsic-size:auto 1100px}
+.nl-item::before{content:"";position:absolute;left:-3px;top:4px;width:7px;height:7px;border-radius:50%!important;background:var(--violet-3);box-shadow:0 0 0 4px #08080a}
+.nl-date{position:sticky;top:140px;align-self:start;padding-left:28px}
+.nl-date time{display:grid;justify-items:start;gap:10px}
+.nl-wd{font:600 11px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:#8b8b96}
+.nl-day{font:400 clamp(76px,8vw,112px)/.78 var(--impact);color:#fff}
+.nl-mo{font:800 13px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--violet-3)}
+.nl-item .event{padding:clamp(28px,3vw,40px);gap:18px;background:#0e0e13;border:1px solid rgba(255,255,255,.08);border-radius:12px!important;transition:border-color .35s,box-shadow .35s}
+.nl-item .event:hover{transform:none;border-color:rgba(139,92,246,.45);box-shadow:0 24px 60px -34px rgba(139,92,246,.5)}
+.nl-item .event .h-md{text-transform:uppercase}
+.nl-item .event p{max-width:65ch}
+.nl-item .event dl.dl-3{gap:12px;margin:4px 0 8px}
+.nl-item .event dl.dl-3>div{padding:14px 16px;background:#0f0f14;border:1px solid rgba(255,255,255,.07);border-radius:8px!important}
+.nl-item .event dt{color:var(--violet-3)}
+.nl-item .event dd{font-size:19px}
+/* galerie bento : 1 grande photo (2x2) puis les autres, 3 photos = 1 grande + 2 ; 6 photos = 1 grande + 2 + rangée de 3 */
+.nl-item .event-gallery.gallery-3{grid-template-columns:repeat(3,1fr);grid-auto-rows:clamp(130px,14vw,200px);gap:10px;margin-top:8px}
+.nl-item .event-gallery img{width:100%;height:100%;aspect-ratio:auto;border-radius:8px!important;cursor:zoom-in;transition:transform .45s var(--ease),filter .45s}
+.nl-item .event-gallery img:first-child{grid-column:span 2;grid-row:span 2}
+.nl-item .event-gallery img:hover,.nl-item .event-gallery img:focus-visible{transform:scale(1.02);filter:brightness(1.08)}
+.nl-cta{position:relative;z-index:1;margin-top:clamp(56px,8vw,104px);padding:clamp(36px,5vw,64px);border:1px solid rgba(139,92,246,.35);border-radius:12px!important;background:#0e0e13;text-align:center;display:grid;justify-items:center;gap:18px}
+.nl-cta-title{margin:0;max-width:22ch;font:400 clamp(28px,3.6vw,46px)/1.05 var(--impact);text-transform:uppercase;color:#fff}
+.nl-cta p{margin:0;max-width:60ch;color:#cfcae0}
+/* visionneuse photo (site.js) */
+.lb{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(8,8,12,.95);color:#fff}
+.lb[open]{display:grid;place-items:center}
+.lb::backdrop{background:transparent}
+.lb img{max-width:min(92vw,1400px);max-height:84dvh;object-fit:contain;border-radius:8px!important}
+.lb-btn{position:absolute;display:grid;place-items:center;width:48px;height:48px;border:1px solid rgba(255,255,255,.25);border-radius:50%!important;background:rgba(15,16,21,.7);color:#fff;font:300 28px/1 var(--sans);cursor:pointer;transition:border-color .3s}
+.lb-btn:hover,.lb-btn:focus-visible{border-color:var(--violet-3)}
+.lb-close{top:20px;right:20px}
+.lb-prev{left:20px;top:50%;translate:0 -50%}
+.lb-next{right:20px;top:50%;translate:0 -50%}
+.lb-count{position:absolute;bottom:20px;left:50%;translate:-50% 0;margin:0;font:600 11px/1 var(--sans);letter-spacing:.22em;color:#a1a1aa}
+@media (max-width:760px){
+ .nl-kpis{display:grid;gap:16px}
+ .nl-kpis li{padding:0 0 0 14px;border-left:1px solid rgba(255,255,255,.18)}
+ .nl-kpis li:first-child{padding-left:14px;border-left:1px solid rgba(255,255,255,.18)}
+ .nl-month-head{flex-direction:column;align-items:flex-start;gap:14px}
+ .nl-month-count{text-align:left}
+ .nl-list::before,.nl-item::before{display:none}
+ .nl-item{grid-template-columns:1fr;row-gap:16px}
+ .nl-date{position:static;padding-left:0}
+ .nl-date time{grid-auto-flow:column;justify-content:start;align-items:end;gap:12px}
+ .nl-day{font-size:56px}
+ .nl-item .event{padding:22px 18px}
+ .nl-item .event-gallery.gallery-3{grid-template-columns:repeat(2,1fr);grid-auto-rows:120px}
+ .nl-item .event-gallery img:last-child:nth-child(even){grid-column:span 2}
+ .lb-prev,.lb-next{top:auto;bottom:12px;translate:none}
+ .lb-close{top:12px;right:12px}
+}
+@media (prefers-reduced-motion:reduce){.nl-item .event-gallery img{transition:none}.nl-item .event-gallery img:hover{transform:none}}
