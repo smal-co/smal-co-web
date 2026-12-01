@@ -1149,26 +1149,35 @@ h1,h2,h3,h4,.hero-title,.showcase-label,.story .step-txt time{font-family:var(--
 @keyframes soon-trail{from{opacity:.55;transform:scaleX(.7)}to{opacity:1;transform:scaleX(1)}}
 @media (prefers-reduced-motion:reduce){.soon-anim .success-trail,.soon-clock-sec,.soon-clock-min{animation:none}}
 
-/* The Smal Times : fil chronologique des newsletters (date mise en avant, ligne + point violet) */
+/* The Smal Times : newsletters classées par mois, style éditorial (filets fins, date typographique) */
 .nl-sec{padding-top:clamp(24px,4vw,48px)}
-.nl-timeline{list-style:none;margin:0;padding:0;position:relative;display:grid;gap:clamp(40px,6vw,72px)}
-.nl-timeline::before{content:"";position:absolute;left:150px;top:12px;bottom:12px;width:2px;background:linear-gradient(var(--violet-2),rgba(122,62,224,.15))}
-.nl-item{position:relative;display:grid;grid-template-columns:130px 1fr;column-gap:56px;align-items:start}
-.nl-item::before{content:"";position:absolute;left:144px;top:22px;width:14px;height:14px;background:var(--violet-3);box-shadow:0 0 0 5px rgba(122,62,224,.25),0 0 18px 4px rgba(183,148,255,.55)}
-.nl-date{position:sticky;top:110px;display:grid;justify-items:end;text-align:right;color:var(--violet-3);gap:4px}
-.nl-day{font:700 clamp(44px,5vw,60px)/.9 var(--impact);color:var(--head);letter-spacing:.01em}
-.nl-month{font:700 12px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--violet-3)}
-.nl-item .event{gap:16px}
-.nl-item .event dl.dl-3>div{padding:14px 16px;border:1px solid rgba(183,148,255,.22);background:rgba(122,62,224,.1)}
-.nl-item .event dt{color:var(--violet-3)}
-.nl-item .event-gallery img{transition:transform .4s var(--ease),filter .4s}
-.nl-item .event-gallery img:hover{transform:scale(1.03);filter:brightness(1.08)}
+.nl-month+.nl-month{margin-top:var(--sec-y-tight)}
+.nl-month-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding-bottom:20px;border-bottom:1px solid rgba(255,255,255,.22)}
+.nl-month-name{margin:0;font:400 clamp(52px,9vw,120px)/.82 var(--impact);text-transform:uppercase;color:var(--head)}
+.nl-month-name span{color:rgba(255,255,255,.22)}
+.nl-month-count{margin:0;font:600 11px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.nl-list{list-style:none;margin:0;padding:0;display:block}
+.nl-item{display:grid;grid-template-columns:150px 1fr;column-gap:clamp(32px,5vw,72px);padding:clamp(40px,6vw,72px) 0;border-bottom:1px solid var(--line)}
+.nl-item:last-child{border-bottom:0}
+.nl-date{position:sticky;top:110px;align-self:start;display:grid;justify-items:start;gap:14px}
+.nl-no{padding-bottom:10px;border-bottom:1px solid var(--violet-2);font:600 11px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:var(--violet-3)}
+.nl-date time{display:grid;gap:12px}
+.nl-day{font:400 clamp(76px,8vw,112px)/.78 var(--impact);color:var(--head)}
+.nl-wd{font:600 11px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+.nl-item .event{padding:0;border:0;background:none;gap:18px}
+.nl-item .event:hover{transform:none}
+.nl-item .event dl.dl-3{gap:24px;margin:4px 0 8px}
+.nl-item .event dl.dl-3>div{padding-top:12px;border-top:1px solid rgba(255,255,255,.22)}
+.nl-item .event dd{font-size:20px}
+.nl-item .event-gallery{margin-top:8px}
+.nl-item .event-gallery img{transition:filter .4s}
+.nl-item .event-gallery img:hover{transform:none;filter:brightness(1.1)}
 @media (max-width:760px){
- .nl-timeline::before{left:7px}
- .nl-item{grid-template-columns:1fr;padding-left:26px;row-gap:14px}
- .nl-item .event{padding:22px 18px}
- .nl-item::before{left:1px;top:6px}
- .nl-date{position:static;justify-items:start;text-align:left;grid-auto-flow:column;align-items:baseline;justify-content:start;gap:8px}
- .nl-day{font-size:34px}
+ .nl-month-head{flex-direction:column;align-items:flex-start;gap:12px}
+ .nl-item{grid-template-columns:1fr;row-gap:24px}
+ .nl-date{position:static;grid-auto-flow:column;align-items:end;gap:16px}
+ .nl-no{padding-bottom:6px}
+ .nl-date time{grid-auto-flow:column;align-items:end;gap:10px}
+ .nl-day{font-size:56px}
+ .nl-item .event dl.dl-3{gap:14px}
 }
-@media (prefers-reduced-motion:reduce){.nl-item .event-gallery img{transition:none}.nl-item .event-gallery img:hover{transform:none}}
