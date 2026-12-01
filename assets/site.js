@@ -352,3 +352,33 @@
     chip.classList.remove('is-tilting'); chip.style.removeProperty('--rx'); chip.style.removeProperty('--ry');
   });
 })();
+
+// The Smal Times : clic (ou Entrée) sur une photo de newsletter → grande vue ; ←/→ pour naviguer dans la même newsletter, Échap pour fermer
+(function () {
+  var imgs = [].slice.call(document.querySelectorAll('.nl-item .event-gallery img'));
+  if (!imgs.length || !window.HTMLDialogElement) return;
+  var d = document.createElement('dialog');
+  d.className = 'lb';
+  d.setAttribute('aria-label', 'Photo agrandie');
+  d.innerHTML = '<img alt=""><button class="lb-btn lb-close" type="button" aria-label="Fermer">×</button>' +
+    '<button class="lb-btn lb-prev" type="button" aria-label="Photo précédente">‹</button>' +
+    '<button class="lb-btn lb-next" type="button" aria-label="Photo suivante">›</button><p class="lb-count"></p>';
+  document.body.appendChild(d);
+  var big = d.querySelector('img'), count = d.querySelector('.lb-count'), set = [], i = 0;
+  function show(n) {
+    i = (n + set.length) % set.length;
+    big.src = set[i].currentSrc || set[i].src; big.alt = set[i].alt;
+    count.textContent = (i + 1) + ' / ' + set.length;
+  }
+  imgs.forEach(function (img) {
+    img.tabIndex = 0; img.setAttribute('role', 'button');
+    function open() { set = [].slice.call(img.closest('.event-gallery').querySelectorAll('img')); show(set.indexOf(img)); d.showModal(); }
+    img.addEventListener('click', open);
+    img.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  });
+  d.querySelector('.lb-prev').addEventListener('click', function () { show(i - 1); });
+  d.querySelector('.lb-next').addEventListener('click', function () { show(i + 1); });
+  d.querySelector('.lb-close').addEventListener('click', function () { d.close(); });
+  d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+  d.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') show(i - 1); if (e.key === 'ArrowRight') show(i + 1); });
+})();
