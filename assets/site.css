@@ -1160,7 +1160,8 @@ h1,h2,h3,h4,.hero-title,.showcase-label,.story .step-txt time{font-family:var(--
 .nl-list{list-style:none;margin:0;padding:0;display:block;position:relative}
 .nl-list::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1px;background:rgba(255,255,255,.12)}
 .nl-item{position:relative;display:grid;grid-template-columns:150px 1fr;column-gap:clamp(28px,4vw,56px);padding:0 0 clamp(36px,5vw,56px)}
-.nl-item:last-child{padding-bottom:0}
+/* rendu différé : le navigateur ne calcule que les newsletters proches de l'écran (page rapide même avec 20+ éditions) */
+.nl-item{content-visibility:auto;contain-intrinsic-size:auto 1100px}
 .nl-item::before{content:"";position:absolute;left:-3px;top:6px;width:7px;height:7px;border-radius:50%!important;background:var(--violet-3);box-shadow:0 0 0 4px #0f1015}
 .nl-date{position:sticky;top:110px;align-self:start;display:grid;justify-items:start;gap:14px;padding-left:28px}
 .nl-no{padding-bottom:8px;border-bottom:1px solid var(--violet-2);font:600 11px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:var(--violet-3)}
