@@ -1163,16 +1163,14 @@ h1,h2,h3,h4,.hero-title,.showcase-label,.story .step-txt time{font-family:var(--
 .nl-nav a:hover,.nl-nav a:focus-visible,.nl-nav a:first-child{color:var(--head);border-color:var(--violet-2)}
 .nl-month{position:relative;scroll-margin-top:140px}
 .nl-month+.nl-month{margin-top:var(--sec-y-tight)}
-.nl-watermark{position:absolute;z-index:0;top:-.32em;left:-.04em;margin:0;font:400 clamp(5rem,14vw,13rem)/1 var(--impact);text-transform:uppercase;color:#111116;white-space:nowrap;pointer-events:none;user-select:none}
-.nl-month-head{position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding-top:clamp(56px,8vw,120px);margin-bottom:clamp(36px,5vw,56px)}
-.nl-month-name{margin:0;padding-bottom:12px;border-bottom:2px solid var(--violet-2);font:400 clamp(30px,3.6vw,46px)/1 var(--impact);text-transform:uppercase;color:#fff}
+.nl-month-head{position:relative;z-index:1;display:flex;align-items:baseline;justify-content:space-between;gap:24px;padding:clamp(20px,3vw,36px) 0 14px;margin-bottom:clamp(28px,4vw,44px);border-bottom:1px solid rgba(255,255,255,.12)}
+.nl-month-name{margin:0;font:400 clamp(22px,2.4vw,30px)/1 var(--impact);letter-spacing:.02em;text-transform:uppercase;color:#fff}
 .nl-month-count{margin:0 0 4px;font:600 11px/1.4 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:#a1a1aa;text-align:right}
 .nl-list{position:relative;z-index:1;list-style:none;margin:0;padding:0;display:block}
 .nl-list::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1px;background:rgba(255,255,255,.12)}
 .nl-item{position:relative;display:grid;grid-template-columns:150px 1fr;column-gap:clamp(28px,4vw,56px);padding:0 0 clamp(40px,5vw,64px)}
 /* rendu différé : le navigateur ne calcule que les chroniques proches de l'écran (page rapide même avec 20+ éditions) */
 .nl-item{content-visibility:auto;contain-intrinsic-size:auto 1100px}
-.nl-item::before{content:"";position:absolute;left:-3px;top:4px;width:7px;height:7px;border-radius:50%!important;background:var(--violet-3);box-shadow:0 0 0 4px #08080a}
 .nl-date{position:sticky;top:140px;align-self:start;padding-left:28px}
 .nl-date time{display:grid;justify-items:start;gap:10px}
 .nl-wd{font:600 11px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:#8b8b96}
@@ -1211,7 +1209,7 @@ h1,h2,h3,h4,.hero-title,.showcase-label,.story .step-txt time{font-family:var(--
  .nl-kpis li:first-child{padding-left:14px;border-left:1px solid rgba(255,255,255,.18)}
  .nl-month-head{flex-direction:column;align-items:flex-start;gap:14px}
  .nl-month-count{text-align:left}
- .nl-list::before,.nl-item::before{display:none}
+ .nl-list::before{display:none}
  .nl-item{grid-template-columns:1fr;row-gap:16px}
  .nl-date{position:static;padding-left:0}
  .nl-date time{grid-auto-flow:column;justify-content:start;align-items:end;gap:12px}
