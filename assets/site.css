@@ -1188,7 +1188,6 @@ h1,h2,h3,h4,.hero-title,.showcase-label,.story .step-txt time{font-family:var(--
 .nl-item .event-gallery.gallery-3{grid-template-columns:repeat(3,1fr);grid-auto-rows:clamp(130px,14vw,200px);gap:10px;margin-top:8px}
 .nl-item .event-gallery img{width:100%;height:100%;aspect-ratio:auto;border-radius:8px!important;cursor:zoom-in;transition:transform .45s var(--ease),filter .45s}
 .nl-item .event-gallery img:first-child{grid-column:span 2;grid-row:span 2}
-.nl-item .event-gallery img.nl-wide{grid-column:1/-1} /* grande photo panoramique en pleine largeur */
 .nl-item .event-gallery img:hover,.nl-item .event-gallery img:focus-visible{transform:scale(1.02);filter:brightness(1.08)}
 .nl-cta{position:relative;z-index:1;margin-top:clamp(56px,8vw,104px);padding:clamp(36px,5vw,64px);border:1px solid rgba(139,92,246,.35);border-radius:12px!important;background:#0e0e13;text-align:center;display:grid;justify-items:center;gap:18px}
 .nl-cta-title{margin:0;max-width:22ch;font:400 clamp(28px,3.6vw,46px)/1.05 var(--impact);text-transform:uppercase;color:#fff}
@@ -1218,7 +1217,6 @@ h1,h2,h3,h4,.hero-title,.showcase-label,.story .step-txt time{font-family:var(--
  .nl-item .event{padding:22px 18px}
  .nl-item .event-gallery.gallery-3{grid-template-columns:repeat(2,1fr);grid-auto-rows:120px}
  .nl-item .event-gallery img:last-child:nth-child(even){grid-column:span 2}
- .nl-item .event-gallery img.nl-wide{grid-row:span 1}
  .lb-prev,.lb-next{top:auto;bottom:12px;translate:none}
  .lb-close{top:12px;right:12px}
 }
