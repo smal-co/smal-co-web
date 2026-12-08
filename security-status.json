@@ -1,7 +1,7 @@
 {
-  "lastCheck": null,
-  "status": "pending",
-  "headersGrade": null,
+  "lastCheck": "2026-12-08T18:50:09.642Z",
+  "status": "verified",
+  "headersGrade": "A+",
   "shields": [
     "Chiffrement HTTPS imposé (HSTS 2 ans)",
     "Politique de sécurité du contenu (CSP) stricte",
