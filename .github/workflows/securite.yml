@@ -1,0 +1,59 @@
+name: Sécurité quotidienne
+
+on:
+  schedule:
+    - cron: '0 6 * * *' # 7 h (heure de Paris, hiver)
+  workflow_dispatch:
+  push: # toutes les branches : la partie code est testée avant publication ; le site seulement depuis main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: securite-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  code:
+    name: Code (secrets et analyse statique)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Recherche de secrets dans tout l'historique (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Analyse statique (Semgrep)
+        run: pipx run semgrep scan --config p/default --metrics=off --error --exclude .github
+
+  site:
+    name: Site en ligne
+    needs: code
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Contrôle du site (en-têtes, fichiers, formulaire, security.txt, Observatory)
+        # après une publication, Cloudflare met 1 à 2 minutes à déployer : jusqu'à 10 essais espacés de 30 s
+        run: |
+          for i in $(seq 1 10); do
+            node .github/scripts/check-securite.mjs --write && exit 0
+            echo "Nouvel essai dans 30 s ($i/10)"; sleep 30
+          done
+          exit 1
+      - name: Publication de la date du contrôle (vignette du pied de page)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add security-status.json
+          git commit -m "Contrôle de sécurité quotidien réussi" || exit 0
+          git push
