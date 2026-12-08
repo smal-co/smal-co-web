@@ -11,6 +11,11 @@ Ce dépôt est public : n'y mettez jamais de mot de passe, de clé ni de jeton.
 - Adresse e-mail de l'association absente du HTML : reconstituée par `assets/site.js` (attributs `data-u` / `data-d`).
 - Aperçus de branches (`<branche>.smal-co-web.pages.dev`) : accessibles à qui a le lien, non indexés. Pour les protéger par connexion : Cloudflare → Pages → smal-co-web → Paramètres → Accès aux aperçus.
 
+**Mesure d'audience anonyme (`assets/site.js` → `functions/api/track.js`, tableau de bord `/stats.html` → `functions/api/stats.js`)**
+- Pages vues et clics (date, page, élément cliqué) enregistrés dans la base Cloudflare D1 liée sous le nom `DB` (Production seulement). Aucun cookie, aucune IP, aucun identifiant ; désactivée si le navigateur refuse le suivi.
+- Tableau de bord protégé par la variable secrète `STATS_KEY` (au moins 20 caractères). Les données de plus de 13 mois sont supprimées à chaque consultation.
+- Les textes cliqués viennent des visiteurs : le tableau de bord les affiche en texte brut, jamais en HTML.
+
 **Formulaire de contact (`contact.html` → fonction `functions/api/contact.js`)**
 - La fonction Cloudflare vérifie le message puis l'envoie par e-mail via Resend à la boîte de l'association.
 - Réglages (Cloudflare → Pages → smal-co-web → Paramètres → Variables, Production et Preview) : `RESEND_API_KEY` (secret), `CONTACT_TO`, `CONTACT_FROM` facultatif (expéditeur d'un domaine vérifié chez Resend).

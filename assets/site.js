@@ -379,3 +379,21 @@
   d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
   d.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') show(i - 1); if (e.key === 'ArrowRight') show(i + 1); });
 })();
+
+// mesure d'audience anonyme (sans cookie ni identifiant) : pages vues et clics envoyés à /api/track ; tableau de bord : /stats.html
+// rien n'est compté si le navigateur demande de ne pas être suivi, ni en local (http)
+(function () {
+  if (!navigator.sendBeacon || location.protocol !== 'https:' || navigator.globalPrivacyControl || navigator.doNotTrack === '1') return;
+  var page = location.pathname.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
+  function send(t, c) {
+    try { navigator.sendBeacon('/api/track', new Blob([JSON.stringify({ t: t, p: page, c: c })], { type: 'application/json' })); } catch (err) {}
+  }
+  send('vue');
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest && e.target.closest('a[href], button, summary, [role=button]');
+    if (!el) return;
+    var label = (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    var href = el.tagName === 'A' ? el.getAttribute('href') : '';
+    send('clic', href ? label + ' → ' + href : label);
+  }, { capture: true, passive: true });
+})();
