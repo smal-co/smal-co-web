@@ -90,9 +90,7 @@
    </div>
   </div>
 
-   <form class="rv form card" data-reveal name="contact" method="POST" action="/merci.html" data-netlify="true" netlify-honeypot="bot-field" data-netlify-recaptcha="true">
-   <input type="hidden" name="form-name" value="contact" />
-   <input type="hidden" name="subject" value="REPONSE CONTACT SITE WEB - Nouveau message reçu" />
+   <form class="rv form card" data-reveal name="contact" method="POST" action="/api/contact">
    <p style="display:none;"><label>Ne pas remplir : <input name="bot-field" tabindex="-1" autocomplete="off" /></label></p>
    <h2 class="h-md">Écrivez-nous</h2>
    <label>Nom<input name="nom" required autocomplete="name" maxlength="100"></label>
@@ -107,7 +105,7 @@
    </label>
    <label>Message<textarea name="message" rows="6" required minlength="10" maxlength="5000"></textarea></label>
    <label class="check"><input type="checkbox" name="consentement" value="Accepté" required><span>J’accepte que SMAL &amp; CO utilise ces informations uniquement pour répondre à ma demande. Elles sont reçues par e-mail par l’association, conservées 3 ans au plus après notre dernier échange et jamais cédées. <a href="/confidentialite.html">En savoir plus</a></span></label>
-   <div data-netlify-recaptcha="true"></div>
+   <p class="muted" data-form-error hidden role="alert" style="margin:0">L’envoi a échoué : votre message est toujours là. Réessayez ou écrivez-nous directement à <a class="link" href="/contact.html" data-u="smal.partner" data-d="gmail.com">smal.partner [arobase] gmail.com</a>.</p>
    <button class="btn" type="submit">Envoyer</button>
   </form>
   <div class="success" data-success hidden role="status" aria-live="polite">
