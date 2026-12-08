@@ -90,51 +90,19 @@
    </div>
   </div>
 
-   <form class="rv form card" data-reveal name="contact" method="POST" action="/merci.html" data-netlify="true" netlify-honeypot="bot-field" data-netlify-recaptcha="true">
-   <input type="hidden" name="form-name" value="contact" />
-   <input type="hidden" name="subject" value="REPONSE CONTACT SITE WEB - Nouveau message reçu" />
-   <p style="display:none;"><label>Ne pas remplir : <input name="bot-field" tabindex="-1" autocomplete="off" /></label></p>
+   <div class="rv form card" data-reveal>
    <h2 class="h-md">Écrivez-nous</h2>
-   <label>Nom<input name="nom" required autocomplete="name" maxlength="100"></label>
-   <label>E-mail<input name="email" type="email" required autocomplete="email" inputmode="email" placeholder="exemple@domaine.fr" maxlength="254" pattern="[^@\s]+@[^@\s]+\.[A-Za-z]{2,}" title="Adresse e-mail complète, par exemple prenom@exemple.fr"></label>
+   <p class="muted" style="margin:0">Choisissez le sujet : votre messagerie s’ouvre avec un e-mail prêt à compléter.</p>
    <label>Sujet
-    <select name="motif_contact" id="contact-subject">
+    <select id="contact-subject">
      <option value="Information générale">Information générale</option>
      <option value="Partenariat Global">Partenariat Global · Partenaire Majeur SMAL & CO</option>
      <option value="Partenariat Cyclisme">Partenariat Cyclisme · Team SMAL &amp; CO Cycling</option>
      <option value="Partenariat Running">Partenariat Running · Team SMAL &amp; CO Running</option>
     </select>
    </label>
-   <label>Message<textarea name="message" rows="6" required minlength="10" maxlength="5000"></textarea></label>
-   <label class="check"><input type="checkbox" name="consentement" value="Accepté" required><span>J’accepte que SMAL &amp; CO utilise ces informations uniquement pour répondre à ma demande. Elles sont reçues par e-mail par l’association, conservées 3 ans au plus après notre dernier échange et jamais cédées. <a href="/confidentialite.html">En savoir plus</a></span></label>
-   <div data-netlify-recaptcha="true"></div>
-   <button class="btn" type="submit">Envoyer</button>
-  </form>
-  <div class="success" data-success hidden role="status" aria-live="polite">
-   <div class="success-bike-anim" aria-hidden="true">
-    <div class="success-floor"></div>
-    <div class="success-streak"></div>
-    <div class="success-rider-wrap">
-     <div class="success-glow"></div>
-     <span class="success-spark"></span><span class="success-spark"></span><span class="success-spark"></span><span class="success-spark"></span><span class="success-spark"></span>
-     <svg class="success-bike" viewBox="0 0 120 70" width="220" height="128" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-      <defs><linearGradient id="trail-grad" gradientUnits="userSpaceOnUse" x1="-90" x2="18" y1="0" y2="0"><stop offset="0" stop-color="#ff5e14" stop-opacity="0"/><stop offset=".6" stop-color="#ff5e14"/><stop offset="1" stop-color="#8b24d6"/></linearGradient></defs>
-      <path class="success-trail" d="M-90 40H18" stroke="url(#trail-grad)" stroke-width="4"/>
-      <g class="success-bike-body">
-       <g class="success-wheel"><circle cx="25" cy="52" r="15"/><path d="M25 37v30M10 52h30" stroke-width="1.5"/></g>
-       <g class="success-wheel"><circle cx="92" cy="52" r="15"/><path d="M92 37v30M77 52h30" stroke-width="1.5"/></g>
-       <path d="M25 52h27l-7-26zM45 26l35 3-28 23M80 29l12 23M80 29l3-6h6M40 25h10"/>
-       <path d="M47 22l25-7M72 15l15 12M47 22l12 15-6 16" stroke="#fff"/>
-       <circle cx="78" cy="9" r="5" fill="#fff" stroke="none"/>
-      </g>
-     </svg>
-    </div>
-   </div>
-   <div class="success-message">
-    <h2 class="success-title" tabindex="-1">MESSAGE ENVOYÉ&nbsp;!</h2>
-    <p class="muted">Merci pour votre confiance. L’équipe SMAL &amp; CO vous recontacte dans les plus brefs délais.</p>
-    <button class="btn btn-ghost success-reset" type="button" data-success-reset>Envoyer un autre message</button>
-   </div>
+   <a class="btn" href="/contact.html" data-mailto-u="smal.partner" data-mailto-d="gmail.com">Écrire un e-mail</a>
+   <p class="muted" style="margin:0">Votre messagerie ne s’ouvre pas ? Écrivez-nous à <a class="link" href="/contact.html" data-u="smal.partner" data-d="gmail.com">smal.partner [arobase] gmail.com</a>.</p>
   </div>
   </div>
  </div>
