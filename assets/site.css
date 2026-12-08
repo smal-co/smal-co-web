@@ -429,6 +429,7 @@ body:has(.hero-logo,.backdrop) .foot{position:relative;z-index:1}
 .events-stack .gallery-soon{aspect-ratio:21/9}
 .events-stack .event-gallery.gallery-3{grid-template-columns:repeat(3,1fr)} /* 6 photos : 3x2 */
 @media (max-width:640px){.events-stack .event-gallery.gallery-3{grid-template-columns:repeat(2,1fr)}.event dl.dl-text{grid-template-columns:1fr}}
+@media (max-width:500px){.event dl.dl-3{grid-template-columns:1fr}} /* 3 chiffres côte à côte débordaient sur téléphone */
 .gallery-img{width:100%;height:250px;object-fit:cover;border-radius:.5rem;transition:transform .4s var(--ease)}
 .gallery-img:hover{transform:scale(1.02)}
 /* Étape du Tour : affiche + galerie horizontale */
@@ -871,6 +872,7 @@ body::before{display:none}
 /* en-têtes de pages : titre XXL, filet d'accent, entrée unique et courte */
 .phead{border-bottom:1px solid var(--line)}
 .phead .h-xl{font-size:clamp(64px,11vw,160px);line-height:.9;animation:fade .5s var(--ease) both}
+.phead .h-xl.h-long{font-size:clamp(40px,11vw,160px)} /* titre d'un seul mot long (« Confidentialité ») : tient sur 320 px */
 .phead .lead{color:var(--muted);animation:fade .5s .08s var(--ease) both}
 .phead>.wrap::after{content:"";display:block;width:64px;height:3px;margin-top:32px;background:var(--accent)}
 /* projets futurs : liste numérotée façon dossards */
