@@ -380,7 +380,7 @@
   d.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') show(i - 1); if (e.key === 'ArrowRight') show(i + 1); });
 })();
 
-// mesure d'audience anonyme (sans cookie ni identifiant) : pages vues et clics envoyés à /api/track ; tableau de bord : /stats.html
+// mesure d'audience anonyme (sans cookie ni identifiant) : pages vues et clics envoyés à /api/track
 // rien n'est compté si le navigateur demande de ne pas être suivi, ni en local (http)
 (function () {
   if (!navigator.sendBeacon || location.protocol !== 'https:' || navigator.globalPrivacyControl || navigator.doNotTrack === '1') return;
