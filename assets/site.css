@@ -1033,10 +1033,9 @@ h1,h2,h3,h4,.hero-title,.showcase-label,.story .step-txt time{font-family:var(--
 .team-5 .team-soon span{color:var(--muted);font-size:clamp(.85rem,1.1vw,1rem)}
 @media (max-width:1024px){.team-5{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:760px){.team-5{grid-template-columns:repeat(2,1fr)}}
-/* 6 coureurs + carte « équipe en construction » : 4 colonnes, la carte occupe la fin de la 2e rangée ; bandeau pleine largeur sur tablette et mobile */
+/* 6 coureurs + carte « équipe en construction » : 4 colonnes ; la carte « + » occupe une case standard, comme les coureurs */
 .team-7{grid-template-columns:repeat(4,1fr)}
-.team-7 .team-soon{grid-column:span 2;aspect-ratio:auto}
-@media (max-width:1024px){.team-7{grid-template-columns:repeat(3,1fr)}.team-7 .team-soon{grid-column:1/-1;min-height:140px}}
+@media (max-width:1024px){.team-7{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:760px){.team-7{grid-template-columns:repeat(2,1fr)}}
 /* 10 coureurs : 5 colonnes jusqu'à la tablette (2 rangées complètes, noms sur 2 lignes si besoin), 2 colonnes sur mobile */
 @media (max-width:1024px){.team-10{grid-template-columns:repeat(5,1fr)}.team-10 span{left:10px;right:10px;line-height:1.1}}
