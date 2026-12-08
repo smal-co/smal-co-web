@@ -18,7 +18,7 @@ jobs:
     name: Code (secrets et analyse statique)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Recherche de secrets dans tout l'historique (Gitleaks)
@@ -26,7 +26,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Analyse statique (Semgrep)
-        run: pipx run semgrep scan --config p/default --metrics=off --error --exclude .github
+        # règle missing-integrity exclue : elle prend les <link rel="canonical"> pour des ressources externes ;
+        # les vrais scripts externes sont vérifiés par check-securite.mjs (empreinte SRI obligatoire)
+        run: pipx run semgrep scan --config p/default --metrics=off --error --exclude .github --exclude-rule html.security.audit.missing-integrity.missing-integrity
 
   site:
     name: Site en ligne
@@ -36,10 +38,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: main
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Contrôle du site (en-têtes, fichiers, formulaire, security.txt, Observatory)
