@@ -10,6 +10,6 @@
     "Aucun secret exposé dans le code (Gitleaks)",
     "Analyse statique du code (Semgrep)",
     "Formulaire protégé : validation stricte et anti-robot",
-    "Zéro tracker, zéro cookie publicitaire"
+    "Zéro cookie, mesure d’audience anonyme"
   ]
 }

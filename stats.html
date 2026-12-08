@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statistiques — SMAL & CO</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#111215">
+<link rel="icon" href="logos/smal-mark.png" type="image/png">
+<link rel="preload" href="fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<style>
+ .st{max-width:1200px;margin:0 auto;padding:32px var(--gut) 80px;display:grid;gap:24px}
+ .st>*{min-width:0} /* les tableaux défilent dans leur carte au lieu d'élargir la page sur mobile */
+ .st-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+ .st-head h1{margin:0;font:800 clamp(28px,4vw,40px)/1.1 var(--display);text-transform:uppercase;color:var(--head)}
+ .st-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+ .st-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+ .st-bar button{font:600 13px/1 var(--sans);padding:10px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer}
+ .st-bar button[aria-pressed=true]{background:#fff;color:#111215;border-color:#fff}
+ .st-bar .st-status{margin-left:auto;color:var(--muted);font-size:14px}
+ .st-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+ .st-kpi small{display:block;font:600 11px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+ .st-kpi strong{display:block;margin-top:10px;font:800 32px/1.1 var(--display);color:var(--head);overflow-wrap:anywhere}
+ .st-legend{display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin-bottom:12px;font-size:14px;color:var(--muted)}
+ .st-legend b{color:var(--text);font-variant-numeric:tabular-nums}
+ .st-sw{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+ #chart{height:360px}
+ .st-tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+ .st-card h2{margin:0 0 12px;font:700 16px/1.2 var(--sans);color:var(--head)}
+ .st-scroll{overflow:auto;max-height:420px}
+ table{width:100%;border-collapse:collapse;font-size:14px}
+ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+ th{position:sticky;top:0;background:var(--panel);font-weight:600;color:var(--muted)}
+ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+ td.d{white-space:nowrap;font-variant-numeric:tabular-nums}
+ .st-login{max-width:420px}
+ .st-login form{display:grid;gap:12px}
+ .st-login input{padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit}
+ .st-login button,.st-out{font:600 14px/1 var(--sans);padding:12px 16px;border-radius:12px;border:0;background:#fff;color:#111215;cursor:pointer}
+ .st-bar .st-out{background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:999px}
+ .st-err{color:#fca5a5;margin:0}
+ .st-note{color:var(--muted);font-size:13px;margin:0}
+</style>
+<script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js" integrity="sha384-qGyrXqhWsMe1Lr86L5fJi0yolgjPNWh66KdDZpqJs28GQzwhNfqrIi26VP6NJ0EP" crossorigin="anonymous" defer></script>
+<script src="assets/stats.js" defer></script>
+</head>
+<body>
+<main class="st">
+ <div class="st-head">
+  <h1>Statistiques du site</h1>
+  <a class="link" href="/">Retour au site</a>
+ </div>
+
+ <section class="st-card st-login" id="login">
+  <form id="login-form">
+   <label for="key">Clé d’accès aux statistiques</label>
+   <input id="key" type="password" autocomplete="current-password" required>
+   <p class="st-err" id="login-error" hidden>Clé incorrecte.</p>
+   <button type="submit">Ouvrir le tableau de bord</button>
+  </form>
+ </section>
+
+ <div id="board" class="st" style="padding:0" hidden>
+  <div class="st-bar" role="group" aria-label="Période">
+   <button type="button" data-days="1" aria-pressed="false">24 h</button>
+   <button type="button" data-days="7" aria-pressed="true">7 jours</button>
+   <button type="button" data-days="30" aria-pressed="false">30 jours</button>
+   <button type="button" data-days="395" aria-pressed="false">13 mois</button>
+   <span class="st-status" id="status" role="status"></span>
+   <button type="button" class="st-out" id="logout">Se déconnecter</button>
+  </div>
+
+  <div class="st-kpis">
+   <div class="st-card st-kpi"><small>Pages vues</small><strong id="k-vues">–</strong></div>
+   <div class="st-card st-kpi"><small>Clics</small><strong id="k-clics">–</strong></div>
+   <div class="st-card st-kpi"><small>Page la plus consultée</small><strong id="k-top">–</strong></div>
+  </div>
+
+  <section class="st-card">
+   <div class="st-legend">
+    <span id="lg-date">Total de la période</span>
+    <span><i class="st-sw" style="background:#9d6cf5"></i>Pages vues <b id="lg-vues">–</b></span>
+    <span><i class="st-sw" style="background:#b8862a"></i>Clics <b id="lg-clics">–</b></span>
+   </div>
+   <div id="chart" role="img" aria-label="Évolution des pages vues et des clics sur la période ; le détail est dans les tableaux ci-dessous"></div>
+  </section>
+
+  <div class="st-tables">
+   <section class="st-card"><h2>Pages les plus consultées</h2><div class="st-scroll"><table><thead><tr><th>Page</th><th class="n">Vues</th></tr></thead><tbody id="t-pages"></tbody></table></div></section>
+   <section class="st-card"><h2>Éléments les plus cliqués</h2><div class="st-scroll"><table><thead><tr><th>Page</th><th>Élément</th><th class="n">Clics</th></tr></thead><tbody id="t-cibles"></tbody></table></div></section>
+  </div>
+
+  <section class="st-card"><h2>Derniers événements (500 au plus)</h2><div class="st-scroll"><table><thead><tr><th>Date et heure</th><th>Type</th><th>Page</th><th>Élément cliqué</th></tr></thead><tbody id="t-recents"></tbody></table></div></section>
+
+  <p class="st-note">Mesure anonyme : aucun cookie, aucune adresse IP, aucun identifiant. Les visiteurs qui refusent le suivi dans leur navigateur ne sont pas comptés. Données conservées 13 mois au plus.</p>
+ </div>
+</main>
+</body>
+</html>
