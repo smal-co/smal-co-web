@@ -1038,6 +1038,9 @@ h1,h2,h3,h4,.hero-title,.showcase-label,.story .step-txt time{font-family:var(--
 .team-7 .team-soon{grid-column:span 2;aspect-ratio:auto}
 @media (max-width:1024px){.team-7{grid-template-columns:repeat(3,1fr)}.team-7 .team-soon{grid-column:1/-1;min-height:140px}}
 @media (max-width:760px){.team-7{grid-template-columns:repeat(2,1fr)}}
+/* 10 coureurs : 5 colonnes jusqu'à la tablette (2 rangées complètes, noms sur 2 lignes si besoin), 2 colonnes sur mobile */
+@media (max-width:1024px){.team-10{grid-template-columns:repeat(5,1fr)}.team-10 span{left:10px;right:10px;line-height:1.1}}
+@media (max-width:760px){.team-10{grid-template-columns:repeat(2,1fr)}.team-10 span{left:16px;right:16px}}
 .run-notice{display:inline-block;margin-bottom:clamp(28px,4vw,48px);padding:12px 18px;border:1px solid var(--accent);border-left-width:4px;font-weight:600;color:var(--head)}
 .run-offer-h{margin-bottom:16px}
 .values-1{grid-template-columns:1fr;border-radius:18px}
