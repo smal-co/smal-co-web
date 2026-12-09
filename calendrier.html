@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="SMAL">
+<meta name="apple-mobile-web-app-title" content="SMAL &amp; CO">
 <link rel="preload" href="fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/calendrier.css">
 <script src="assets/vendor/supabase-2.120.0.js" defer></script>
@@ -213,7 +213,7 @@
 
 <!-- Bandeaux : nouvelle version disponible / hors connexion -->
 <div class="bar" id="updateBar" hidden><span>Nouvelle version du calendrier disponible.</span><button type="button" class="btn primary" id="updateBtn">Mettre à jour</button></div>
-<div class="bar" id="netBar" role="status" hidden><span>Hors connexion : l'affichage est figé et les changements ne passent pas. Ça repart tout seul au retour du réseau.</span></div>
+<div class="bar" id="netBar" role="status" hidden><span><b>Hors connexion · lecture seule.</b> <span id="netWhen"></span>Rien ne peut être modifié ; tout se met à jour tout seul au retour du réseau.</span></div>
 
 <!-- Centre de notifications, préférences, activation sur ce téléphone -->
 <div class="modal" id="notifModal" role="dialog" aria-modal="true" aria-labelledby="notifTitle">

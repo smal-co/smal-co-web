@@ -124,6 +124,10 @@ a{color:inherit}
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:55;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg2);border-top:2px solid var(--acc);font-size:13px}
 .bar[hidden]{display:none}
 #netBar{border-top-color:#e0a030}
+/* Lecture seule hors connexion : boutons d'action masqués, réponses grisées */
+body.offline #addBtn,body.offline #trashBtn,body.offline #adminBtn,body.offline #notifBtn,body.offline [data-edit],body.offline [data-del],body.offline #profileFoot .btn:not(.primary),body.offline .covoit{display:none}
+body.offline .rsvp,body.offline [data-staff]{pointer-events:none;opacity:.45}
+body.offline{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 /* Notifications */
 .count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:#0b0b0d;font:700 11px var(--sans);letter-spacing:0}
 .notif{display:grid;gap:3px;width:100%;text-align:left;padding:12px 12px 12px 14px;border-bottom:1px solid var(--line);border-left:3px solid transparent}

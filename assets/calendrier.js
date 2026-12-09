@@ -188,6 +188,7 @@
     }
   };
   function api(action, params) {
+    if (!navigator.onLine) return Promise.reject(err('Hors connexion : lecture seule. Réessaie au retour du réseau.'));
     if (!sb || !session) return Promise.reject(err('Connexion requise.', 401));
     return ACTIONS[action](params || {});
   }
@@ -325,7 +326,7 @@
   function logout() {
     // D'abord désabonner ce téléphone (tant que la session est valide), puis se déconnecter.
     return pushOff().catch(function () {}).then(function () {
-      notifs = []; badge();
+      notifs = []; badge(); localStorage.removeItem(OFFLINE);
       session = null; st.ready = false; st.courses = []; st.admin = false;
       if (channel) { sb.removeChannel(channel); channel = null; }
       return sb.auth.signOut().catch(function () {});
@@ -362,11 +363,11 @@
      ----------------------------------------------------------------- */
   var loading = null;
   function load() {
-    if (!session) return Promise.resolve();
+    if (!session || !navigator.onLine) return Promise.resolve(); // hors ligne : on garde l'affichage
     if (loading) return loading;
     loading = api('list').then(function (d) {
       st.courses = d.courses; st.corbeille = d.corbeille; st.membres = d.membres; st.moi = d.moi; st.profiles = d.profiles;
-      st.ready = true; notice(''); render();
+      st.ready = true; notice(''); render(); saveOffline(d);
     }).catch(function (err) {
       if (err.status === 401) { logout().then(function () { pickView(gateView || 'all'); $('#loginErr').textContent = err.message; }); return; }
       notice(err.message);
@@ -765,6 +766,37 @@
   });
 
   /* -------------------------------------------------------------------
+     HORS CONNEXION
+     Copie des dernières données chargées, sur ce téléphone seulement :
+     calendrier consultable en mode avion, en lecture seule. Effacée à la
+     déconnexion, ignorée au-delà de 30 jours. Jamais la corbeille.
+     ----------------------------------------------------------------- */
+  var OFFLINE = 'smal-hors-ligne-v1', OFFLINE_DAYS = 30;
+  function saveOffline(d) {
+    try {
+      localStorage.setItem(OFFLINE, JSON.stringify({ at: Date.now(), session: session,
+        d: { courses: d.courses, membres: d.membres, moi: d.moi, profiles: d.profiles } }));
+    } catch (e) { /* stockage plein ou interdit : pas de copie, rien de grave */ }
+  }
+  function readOffline() {
+    try {
+      var s = JSON.parse(localStorage.getItem(OFFLINE) || 'null');
+      if (s && s.session && s.d && Date.now() - s.at < OFFLINE_DAYS * 864e5) return s;
+    } catch (e) {}
+    localStorage.removeItem(OFFLINE);
+    return null;
+  }
+  function bootOffline() {
+    var s = readOffline(); if (!s) return false;
+    session = s.session;
+    st.courses = s.d.courses; st.corbeille = []; st.membres = s.d.membres; st.moi = s.d.moi; st.profiles = s.d.profiles;
+    st.ready = true; st.admin = false;
+    $('#meName').textContent = session.prenom;
+    showApp(); applyHash(); netState();
+    return true;
+  }
+
+  /* -------------------------------------------------------------------
      NOTIFICATIONS
      Créées par la base (jamais ici) ; le site les affiche, les marque
      comme lues, règle les préférences et abonne ce téléphone au push.
@@ -876,7 +908,7 @@
   function initials(p) { return ((p.first_name || '?').charAt(0) + (p.last_name || '').charAt(0)).toUpperCase(); }
   function avatar(p, cls) {
     var el = h('span', { class: 'av' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, initials(p));
-    if (p.avatar_url) {
+    if (p.avatar_url && sb && navigator.onLine) {
       avatarCache[p.avatar_url] = avatarCache[p.avatar_url] || sb.storage.from('avatars').download(p.avatar_url)
         .then(function (r) { if (r.error) throw r.error; return asDataUrl(r.data); });
       avatarCache[p.avatar_url].then(function (src) { fill(el, h('img', { src: src, alt: '' })); }, function () {});
@@ -1128,9 +1160,18 @@
   }
   $('#updateBtn').addEventListener('click', function () { location.reload(); });
   // Réseau : bandeau hors connexion, puis rechargement des données au retour.
-  function netState() { $('#netBar').hidden = navigator.onLine; }
+  function netState() {
+    var off = !navigator.onLine, snap = off && readOffline();
+    document.body.classList.toggle('offline', off);
+    $('#netWhen').textContent = snap ? 'Données du ' + new Date(snap.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '. ' : '';
+    $('#netBar').hidden = !off;
+  }
   window.addEventListener('offline', netState);
-  window.addEventListener('online', function () { netState(); if (session) { load(); loadNotifs(); } });
+  window.addEventListener('online', function () {
+    netState();
+    if (!sb) { location.reload(); return; } // ouverte sans réseau : on redémarre normalement
+    if (session) { load(); loadNotifs(); }
+  });
   netState();
   var installEvt = null;
   var ua = navigator.userAgent;
@@ -1165,7 +1206,8 @@
   // Lien reçu par e-mail : invitation ou mot de passe oublié (#…type=invite|recovery), ou lien expiré (#error=…).
   var authHash = /(?:^|[#&])type=(invite|recovery)(?:&|$)/.exec(location.hash);
   var authError = /error_description=([^&]+)/.exec(location.hash);
-  fetch('/api/config', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (cfg) {
+  if (!navigator.onLine && bootOffline()) { /* ouverte en mode avion : dernière copie, lecture seule */ }
+  else fetch('/api/config', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (cfg) {
     if (!cfg.ok) throw err(cfg.error);
     vapidKey = cfg.vapidKey || null;
     sb = supabase.createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'implicit', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
@@ -1184,6 +1226,7 @@
       pickView('all'); $('#loginErr').textContent = 'Ce lien a expiré ou a déjà servi. Demande un nouveau lien (« Mot de passe oublié ? ») ou une nouvelle invitation.';
     }
   }).catch(function () {
+    if (!navigator.onLine && bootOffline()) return;
     showGate(); pickView('all');
     if (!navigator.onLine) {
       $('#loginErr').textContent = 'Pas de connexion internet : le calendrier a besoin du réseau. Il se rouvrira tout seul dès le retour de la connexion.';
