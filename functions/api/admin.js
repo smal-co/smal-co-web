@@ -21,10 +21,10 @@ export async function onRequestPost({ request, env }) {
     const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     if (!token) throw new ApiError('Connexion requise.', 401);
     const asCaller = { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` };
-    const who = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: asCaller });
+    const who = await fetch(`${base(env)}/auth/v1/user`, { headers: asCaller });
     if (!who.ok) throw new ApiError('Session expirée : reconnecte-toi.', 401);
     const caller = await who.json();
-    const adm = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/is_admin`, {
+    const adm = await fetch(`${base(env)}/rest/v1/rpc/is_admin`, {
       method: 'POST', headers: { ...asCaller, 'Content-Type': 'application/json' }, body: '{}',
     });
     if (!adm.ok || (await adm.json()) !== true) throw new ApiError('Réservé aux administrateurs.', 403);
@@ -58,7 +58,7 @@ async function invite(req, adminId, env, origin) {
     apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
     'Content-Type': 'application/json',
   };
-  const res = await fetch(`${env.SUPABASE_URL}/auth/v1/invite?redirect_to=${encodeURIComponent(origin + '/calendrier')}`, {
+  const res = await fetch(`${base(env)}/auth/v1/invite?redirect_to=${encodeURIComponent(origin + '/calendrier')}`, {
     method: 'POST', headers: asServer,
     body: JSON.stringify({ email, data: { first_name: first, last_name: last || null } }),
   });
@@ -71,7 +71,7 @@ async function invite(req, adminId, env, origin) {
   }
   const user = await res.json();
 
-  const patch = (table, id, body) => fetch(`${env.SUPABASE_URL}/rest/v1/${table}?id=eq.${id}`, {
+  const patch = (table, id, body) => fetch(`${base(env)}/rest/v1/${table}?id=eq.${id}`, {
     method: 'PATCH', headers: { ...asServer, Prefer: 'return=minimal' }, body: JSON.stringify(body),
   }).then((r) => { if (!r.ok) throw new Error(`${table} ${r.status}`); });
   await patch('profiles', user.id, { account_status: 'active' });
@@ -85,3 +85,6 @@ class ApiError extends Error {
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }
+
+// Adresse du projet sans « / » final (la variable Cloudflare peut en avoir un).
+function base(env) { return env.SUPABASE_URL.replace(/\/+$/, ''); }

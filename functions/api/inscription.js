@@ -28,7 +28,7 @@ export async function onRequestPost({ request, env }) {
     if (!first || first.length > 40) return json({ ok: false, error: 'Le prénom est obligatoire (40 caractères max).' }, 400);
     if (last.length > 60 || message.length > 500) return json({ ok: false, error: 'Texte trop long.' }, 400);
 
-    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/membership_requests`, {
+    const res = await fetch(`${base(env)}/rest/v1/membership_requests`, {
       method: 'POST',
       headers: {
         apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -47,3 +47,6 @@ export async function onRequestPost({ request, env }) {
     return json({ ok: false, error: 'Erreur serveur, réessaie dans un instant.' }, 500);
   }
 }
+
+// Adresse du projet sans « / » final (la variable Cloudflare peut en avoir un).
+function base(env) { return env.SUPABASE_URL.replace(/\/+$/, ''); }

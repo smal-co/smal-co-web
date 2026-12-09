@@ -7,5 +7,5 @@ export function onRequestGet({ env }) {
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
     return Response.json({ ok: false, error: 'Connexion au calendrier non configurée.' }, { status: 503, headers });
   }
-  return Response.json({ ok: true, url: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY }, { headers });
+  return Response.json({ ok: true, url: env.SUPABASE_URL.replace(/\/+$/, ''), anonKey: env.SUPABASE_ANON_KEY }, { headers });
 }
