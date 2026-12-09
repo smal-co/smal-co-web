@@ -90,6 +90,7 @@ a{color:inherit}
 .gate.leaving .pole[aria-pressed=false]{opacity:0;transform:scale(.96)}
 .gate.focus .gate-in{display:flex;flex-direction:column;align-items:center;text-align:center}
 .gate.focus .poles{grid-template-columns:1fr;width:min(100%,440px)}
+.gate.focus h1{font-size:clamp(34px,4.5vw,56px)}
 .gate.focus .pole[aria-pressed=false]{display:none}
 .gate.focus .pole[aria-pressed=true]{animation:gateIn .35s var(--ease);aspect-ratio:16/9}
 /* Numéro fixe par carte, même quand les deux autres sont masquées */
