@@ -587,13 +587,17 @@
       return;
     }
     document.querySelectorAll('#installModal [data-os]').forEach(function (l) { l.hidden = l.dataset.os !== (isIOS ? 'ios' : 'mac'); });
-    $('#installShare').hidden = !(isIOS && navigator.share);
+    // iPhone : le bouton mauve ouvre la feuille de partage (où se trouve « Sur l'écran d'accueil ») ; « Fermer » devient discret.
+    var canShare = isIOS && !!navigator.share, cl = $('#installClose');
+    $('#installShare').hidden = !canShare;
+    cl.className = canShare ? 'btn ghost' : 'btn primary'; cl.textContent = canShare ? 'Fermer' : 'Compris';
     $('#installModal').classList.add('on');
   });
-  // iPhone : ouvre directement la feuille de partage, où se trouve « Sur l'écran d'accueil ».
+  // Écouteurs posés directement sur les boutons (plus fiable au toucher sur Safari iPhone que l'écouteur global).
   $('#installShare').addEventListener('click', function () {
     navigator.share({ title: 'SMAL & CO — Calendrier', url: location.href }).catch(function () {});
   });
+  $('#installClose').addEventListener('click', function () { $('#installModal').classList.remove('on'); });
 
   /* -------------------------------------------------------------------
      DÉMARRAGE
