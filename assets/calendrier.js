@@ -109,11 +109,30 @@
      4. ÉCRAN DE CONNEXION
      ----------------------------------------------------------------- */
   var pendingCode = null;
+  var gateView = null; // carte choisie : velo, trail ou all (vue ouverte après connexion)
   function showGate() {
     $('#app').hidden = true; $('#gate').hidden = false;
     $('#codeForm').hidden = false; $('#pickBox').hidden = true;
     $('#codeErr').textContent = ''; $('#codeInput').value = '';
+    pickView(null);
   }
+  // Étape 1 : choix d'une carte. Les deux autres s'effacent, puis la carte et le code se centrent.
+  var focusT = null;
+  function pickView(v) {
+    var g = $('#gate'), wasFocus = g.classList.contains('focus');
+    gateView = v; clearTimeout(focusT);
+    document.querySelectorAll('#poles .pole').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === v)); });
+    if (!v) { g.classList.remove('focus', 'leaving'); $('#gatePanel').hidden = true; return; }
+    if (v !== 'all') document.body.dataset.disc = v; // couleur d'accent du pôle choisi
+    var calm = wasFocus || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    g.classList.add('leaving');
+    focusT = setTimeout(function () {
+      g.classList.remove('leaving'); g.classList.add('focus'); $('#gatePanel').hidden = false;
+      window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
+      if (!$('#codeForm').hidden) $('#codeInput').focus({ preventScroll: true });
+    }, calm ? 0 : 280);
+  }
+  $('#poles').addEventListener('click', function (e) { var b = e.target.closest('.pole'); if (b) pickView(b.dataset.v); });
   function showApp() { $('#gate').hidden = true; $('#app').hidden = false; }
 
   $('#codeForm').addEventListener('submit', function (e) {
@@ -133,10 +152,17 @@
   });
   function choose(m) {
     saveSession({ code: pendingCode.code, pole: pendingCode.pole, membre: m.id, prenom: m.prenom });
-    st.disc = pendingCode.pole; pendingCode = null;
+    // Vue = carte choisie (« Les deux » ouvre Tout), sinon le pôle du code.
+    var v = gateView || pendingCode.pole; pendingCode = null;
+    history.replaceState(null, '', '#' + v);
     showApp(); applyHash(); load();
   }
   $('#pickBack').addEventListener('click', showGate);
+  // Retour aux 3 cartes (efface aussi #velo/#trail/#all de l'adresse)
+  $('#gateBack').addEventListener('click', function () {
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    showGate(); $('#poles .pole').focus();
+  });
   $('#logoutBtn').addEventListener('click', function () { clearSession(); showGate(); });
 
   /* -------------------------------------------------------------------
@@ -538,8 +564,37 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') load(); });
 
   /* -------------------------------------------------------------------
+     APPLI INSTALLABLE (PWA)
+     Chrome / Edge / Android : vraie fenêtre d'installation (beforeinstallprompt).
+     iPhone / iPad / Safari Mac : Apple ne la propose pas, on affiche un petit guide.
+     ----------------------------------------------------------------- */
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(function () {});
+  var installEvt = null;
+  var ua = navigator.userAgent;
+  var isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var isMacSafari = !isIOS && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg|Firefox|OPR/.test(ua);
+  var installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  function showInstall(on) { document.querySelectorAll('[data-install]').forEach(function (b) { b.hidden = !on; }); }
+  if (!installed && (isIOS || isMacSafari)) showInstall(true);
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; showInstall(true); });
+  window.addEventListener('appinstalled', function () { installEvt = null; showInstall(false); toast('Appli installée'); });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-install]')) return;
+    if (installEvt) {
+      installEvt.prompt();
+      installEvt.userChoice.then(function () { installEvt = null; showInstall(false); });
+      return;
+    }
+    document.querySelectorAll('#installModal [data-os]').forEach(function (l) { l.hidden = l.dataset.os !== (isIOS ? 'ios' : 'mac'); });
+    $('#installModal').classList.add('on');
+  });
+
+  /* -------------------------------------------------------------------
      DÉMARRAGE
      ----------------------------------------------------------------- */
   if (session) { showApp(); applyHash(); load().then(applyHash); }
-  else { showGate(); }
+  else { showGate(); gateHash(); }
+  // Lien direct #velo / #trail / #all (ou onglet du haut) avant connexion : la carte correspondante est choisie.
+  function gateHash() { var hv = location.hash.slice(1); if (!session && ['velo', 'trail', 'all'].indexOf(hv) >= 0) pickView(hv); }
+  window.addEventListener('hashchange', gateHash);
 })();

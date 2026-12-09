@@ -7,6 +7,13 @@
 <title>Calendrier — SMAL &amp; CO</title>
 <meta name="theme-color" content="#08080a">
 <link rel="icon" href="logos/smal-mark.png" type="image/png">
+<!-- Appli installable (PWA) : manifeste + réglages iPhone / iPad -->
+<link rel="manifest" href="/site.webmanifest">
+<link rel="apple-touch-icon" href="/logos/app/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SMAL &amp; CO">
 <link rel="preload" href="fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/calendrier.css">
 <script src="assets/calendrier.js" defer></script>
@@ -19,7 +26,7 @@
 <body data-disc="velo">
 
 <header class="top"><div class="wrap top-in">
-  <a class="logo" href="/" aria-label="Retour au site SMAL & CO">SMAL <span>&amp;</span> CO <small class="eyebrow">Calendrier</small></a>
+  <a class="logo" href="/" aria-label="Retour au site SMAL & CO"><img src="logos/smal-co-blanc.png" alt="SMAL &amp; CO" width="682" height="125"><small class="eyebrow">Calendrier</small></a>
   <nav class="tabs" role="tablist" aria-label="Pôle affiché">
     <button type="button" role="tab" data-d="velo" aria-selected="true"><i></i>Vélo</button>
     <button type="button" role="tab" data-d="trail" aria-selected="false"><i></i>Trail</button>
@@ -27,22 +34,42 @@
   </nav>
 </div></header>
 
-<!-- Écran de connexion : code team puis choix du prénom -->
+<!-- Écran d'entrée : choix du calendrier (3 cartes), puis code team, puis prénom -->
 <section class="gate" id="gate" hidden>
-  <div class="gate-card">
-    <div class="eyebrow">Réservé aux membres</div>
-    <h1 class="disp">Calendrier<br><em>des courses</em></h1>
-    <form id="codeForm" novalidate>
-      <label>Code team<input id="codeInput" type="password" autocomplete="current-password" required placeholder="Donné dans le groupe WhatsApp"></label>
-      <div class="err" id="codeErr" role="alert"></div>
-      <button class="btn primary" type="submit" id="codeBtn">Entrer</button>
-    </form>
-    <div id="pickBox" hidden>
-      <div class="sec-t">Qui es-tu ?</div>
-      <div class="pick" id="pickList"></div>
-      <button class="link" type="button" id="pickBack">← Changer de code</button>
+  <div class="wrap gate-in">
+    <div class="eyebrow">Réservé aux membres · Saison 2027</div>
+    <h1 class="disp">Choisis ton <em>calendrier</em></h1>
+    <!-- Mêmes cartes que la section des pôles de l'accueil du site -->
+    <div class="poles" id="poles">
+      <button type="button" class="pole p-velo" data-v="velo" aria-pressed="false">
+        <img src="img/maillot2.webp" alt="" width="800" height="533" decoding="async">
+        <span class="pole-foot"><span class="pole-label"><i></i>Calendrier Cyclisme</span><span class="pole-arrow" aria-hidden="true">→</span></span>
+      </button>
+      <button type="button" class="pole p-trail" data-v="trail" aria-pressed="false">
+        <img src="img/running-guerledan.webp" alt="" width="1777" height="1000" decoding="async">
+        <span class="pole-foot"><span class="pole-label"><i></i>Calendrier Trail</span><span class="pole-arrow" aria-hidden="true">→</span></span>
+      </button>
+      <button type="button" class="pole p-all" data-v="all" aria-pressed="false">
+        <img src="img/calendrier-equipe-1080.webp" alt="" width="1080" height="720" decoding="async">
+        <span class="pole-foot"><span class="pole-label"><i class="iv"></i><i class="it"></i>Les deux calendriers</span><span class="pole-arrow" aria-hidden="true">→</span></span>
+      </button>
     </div>
-    <p class="fine">Le téléphone retient ton choix. Seuls ton prénom et tes réponses sont enregistrés (voir <a href="/confidentialite.html">Confidentialité</a>).</p>
+    <!-- Panneau « verre dépoli » centré sous la carte choisie (les deux autres cartes sont masquées) -->
+    <div class="gate-panel" id="gatePanel" hidden>
+      <button class="link gate-back" type="button" id="gateBack">← Changer de calendrier</button>
+      <form id="codeForm" novalidate>
+        <label>Code team<input id="codeInput" type="password" autocomplete="current-password" required placeholder="Donné dans le groupe WhatsApp"></label>
+        <div class="err" id="codeErr" role="alert"></div>
+        <button class="btn primary" type="submit" id="codeBtn">Entrer</button>
+      </form>
+      <div id="pickBox" hidden>
+        <div class="sec-t">Qui es-tu ?</div>
+        <div class="pick" id="pickList"></div>
+        <button class="link" type="button" id="pickBack">← Changer de code</button>
+      </div>
+      <p class="fine">Le téléphone retient ton choix. Seuls ton prénom et tes réponses sont enregistrés (voir <a href="/confidentialite.html">Confidentialité</a>).</p>
+    </div>
+    <button type="button" class="install-link" data-install hidden><span aria-hidden="true">⤓</span>Installer l'appli</button>
   </div>
 </section>
 
@@ -61,7 +88,7 @@
     <div><b id="stNext">–</b><span id="stNextL">Prochaine course</span></div>
     <div><b id="stMine">–</b><span>Où je suis partant</span></div>
   </div>
-  <div class="me">Connecté : <b id="meName">–</b> <button type="button" class="link" id="logoutBtn">Changer de profil</button></div>
+  <div class="me">Connecté : <b id="meName">–</b> <button type="button" class="link" id="logoutBtn">Changer de profil</button> · <button type="button" class="link" data-install hidden>Installer l'appli</button></div>
 </div></section>
 
 <main class="wrap">
@@ -138,6 +165,24 @@
     <h2 class="disp" id="trashTitle">Corbeille</h2>
     <div class="list" id="trashList"></div>
     <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
+  </div>
+</div>
+
+<!-- Installation sur iPhone / iPad / Safari Mac (pas de bouton automatique chez Apple) -->
+<div class="modal" id="installModal" role="dialog" aria-modal="true" aria-labelledby="installTitle">
+  <div class="card">
+    <div class="eyebrow">Sur l'écran d'accueil</div>
+    <h2 class="disp" id="installTitle">Installer l'appli</h2>
+    <ol class="steps" data-os="ios">
+      <li>Appuie sur le bouton <b>Partager</b> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Partager" role="img"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg> (carré avec une flèche vers le haut), en bas de Safari sur iPhone, en haut sur iPad.</li>
+      <li>Choisis <b>« Sur l'écran d'accueil »</b>, puis <b>Ajouter</b>.</li>
+    </ol>
+    <ol class="steps" data-os="mac" hidden>
+      <li>Dans Safari, ouvre le menu <b>Fichier</b> (ou le bouton <b>Partager</b> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Partager" role="img"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>).</li>
+      <li>Choisis <b>« Ajouter au Dock »</b>, puis <b>Ajouter</b>.</li>
+    </ol>
+    <p class="meta">L'appli s'ouvre ensuite en plein écran, sans barre du navigateur.</p>
+    <div class="foot"><button type="button" class="btn primary" data-close>Compris</button></div>
   </div>
 </div>
 
