@@ -106,7 +106,8 @@
       lieu: e.location, heure_depart: e.start_time ? e.start_time.slice(0, 5) : null, categorie: e.category,
       cloture_inscriptions: e.registration_deadline, lien_inscription: e.registration_url,
       engagement_equipe: e.team_entry, min_coureurs: e.min_riders || 0, staff_requis: e.staff_needed, roles_staff: e.staff_roles,
-      infos: e.description, created_by: e.created_by, cree_par: name[e.created_by] || e.legacy_creator,
+      infos: e.description, distance_km: e.distance_km, denivele_m: e.elevation_gain_m, organisateur: e.organizer, site_web: e.website_url,
+      created_by: e.created_by, cree_par: name[e.created_by] || e.legacy_creator,
       modifie_par: name[e.updated_by], modifie_le: e.updated_at, reponses: reps
     };
   }
@@ -116,7 +117,9 @@
       location: c.lieu || null, category: c.categorie || null, registration_deadline: c.cloture_inscriptions || null,
       registration_url: c.lien_inscription || null, team_entry: !!c.engagement_equipe,
       min_riders: c.engagement_equipe ? Math.max(1, Math.min(30, c.min_coureurs || 1)) : null,
-      staff_needed: !!c.staff_requis, staff_roles: c.staff_requis ? (c.roles_staff || null) : null, description: c.infos || null
+      staff_needed: !!c.staff_requis, staff_roles: c.staff_requis ? (c.roles_staff || null) : null, description: c.infos || null,
+      distance_km: c.distance_km || null, elevation_gain_m: c.denivele_m === '' || c.denivele_m == null ? null : c.denivele_m,
+      organizer: c.organisateur || null, website_url: c.site_web || null
     };
   }
   var ACTIONS = {
@@ -478,7 +481,7 @@
     var by = function (s) { return c.reponses.filter(function (r) { return r.statut === s; }); };
     var ppl = function (list, extra) {
       return list.length
-        ? h('div', { class: 'ppl' }, list.map(function (r) { return h('button', { type: 'button', class: 'p' + (r.membre_id === st.moi ? ' me' : ''), 'data-profile': r.membre_id }, r.prenom + (extra ? extra(r) : '')); }))
+        ? h('div', { class: 'ppl' }, list.map(function (r) { return h('button', { type: 'button', class: 'p' + (r.membre_id === st.moi ? ' me' : ''), 'data-profile': r.membre_id }, avatar(profile(r.membre_id) || { first_name: r.prenom }, 'sm'), r.prenom + (extra ? extra(r) : '')); }))
         : h('div', { class: 'none' }, 'Personne pour l\'instant');
     };
     var cv = st.covoitDraft || { covoit: m.covoit || '', places: m.covoit_places || 3, ville: m.covoit_ville || '' };
@@ -498,6 +501,8 @@
           h('div', null, h('span', null, 'Catégorie'), h('b', null, c.categorie || '—')),
           h('div', null, h('span', null, 'Inscriptions'), h('b', null, c.cloture_inscriptions ? 'Clôture ' + fmt(c.cloture_inscriptions) : '—')),
           h('div', null, h('span', null, 'Partants'), h('b', null, going(c).length + (c.engagement_equipe && c.min_coureurs ? ' / ' + c.min_coureurs + ' mini' : ''))),
+          c.distance_km || c.denivele_m != null || c.organisateur ? h('div', { class: 'full' }, h('span', null, 'Parcours'), h('b', null,
+            [c.distance_km && String(c.distance_km).replace('.', ',') + ' km', c.denivele_m != null && c.denivele_m + ' m D+', c.organisateur && 'Organisé par ' + c.organisateur].filter(Boolean).join(' · '))) : null,
           h('div', { class: 'full' }, h('span', null, 'Besoins'), h('b', null, [c.engagement_equipe ? 'Engagement en équipe' : 'Individuel', c.staff_requis ? 'Staff : ' + (c.roles_staff || 'oui') : 'Pas de staff requis'].join(' · ')))),
 
         // Ma réponse
@@ -534,6 +539,7 @@
         c.infos ? h('div', null, h('div', { class: 'sec-t' }, 'Infos'), h('div', { class: 'notes' }, c.infos)) : null,
         h('div', { class: 'links' },
           url ? h('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'S\'inscrire ↗') : null,
+          safeUrl(c.site_web) ? h('a', { class: 'btn', href: safeUrl(c.site_web), target: '_blank', rel: 'noopener noreferrer' }, 'Site officiel ↗') : null,
           h('a', { class: 'btn', href: gcalUrl(c), target: '_blank', rel: 'noopener noreferrer' }, '+ Mon agenda'),
           canEdit(c) ? h('button', { type: 'button', class: 'btn', 'data-edit': true }, 'Modifier') : null,
           h('button', { type: 'button', class: 'btn', 'data-share': true }, 'Copier le lien')),
@@ -580,10 +586,11 @@
     v('#fName', c && c.nom); v('#fDate', c && c.date_debut); v('#fEnd', c && c.date_fin); v('#fPlace', c && c.lieu);
     v('#fTime', c && c.heure_depart); v('#fCat', c && c.categorie); v('#fDeadline', c && c.cloture_inscriptions);
     v('#fUrl', c && c.lien_inscription); v('#fTeamMin', c && c.min_coureurs); v('#fStaffRoles', c && c.roles_staff); v('#fNotes', c && c.infos);
+    v('#fKm', c && c.distance_km); $('#fDplus').value = c && c.denivele_m != null ? c.denivele_m : ''; v('#fOrga', c && c.organisateur); v('#fSite', c && c.site_web);
     $('#fTeam').checked = !!(c && c.engagement_equipe); $('#fStaff').checked = !!(c && c.staff_requis);
     $('#fErr').textContent = ''; $('#fForce').hidden = true;
     // Détails facultatifs : ouverts seulement si la course en contient déjà.
-    $('#fMore').open = !!(c && (c.heure_depart || c.date_fin || c.categorie || c.cloture_inscriptions || c.engagement_equipe || c.staff_requis || c.infos));
+    $('#fMore').open = !!(c && (c.heure_depart || c.date_fin || c.categorie || c.cloture_inscriptions || c.engagement_equipe || c.staff_requis || c.infos || c.distance_km || c.denivele_m != null || c.organisateur || c.site_web));
     syncChecks();
     $('#formModal').classList.add('on'); setTimeout(function () { $('#fName').focus(); }, 50);
   }
@@ -593,7 +600,9 @@
       id: st.edit || undefined, pole: fDisc, nom: g('#fName'), date_debut: g('#fDate'), date_fin: g('#fEnd'), lieu: g('#fPlace'),
       heure_depart: g('#fTime'), categorie: g('#fCat'), cloture_inscriptions: g('#fDeadline'), lien_inscription: g('#fUrl'),
       engagement_equipe: $('#fTeam').checked, min_coureurs: Number(g('#fTeamMin')) || 0,
-      staff_requis: $('#fStaff').checked, roles_staff: g('#fStaffRoles'), infos: g('#fNotes')
+      staff_requis: $('#fStaff').checked, roles_staff: g('#fStaffRoles'), infos: g('#fNotes'),
+      distance_km: g('#fKm') === '' ? null : Number(g('#fKm')), denivele_m: g('#fDplus') === '' ? null : Number(g('#fDplus')),
+      organisateur: g('#fOrga'), site_web: g('#fSite')
     };
   }
   function saveForm(forcer) {
@@ -602,6 +611,9 @@
     if (!c.nom || !c.date_debut) { $('#fErr').textContent = 'Le nom et la date sont obligatoires.'; return; }
     if (c.date_fin && c.date_fin < c.date_debut) { $('#fErr').textContent = 'La date de fin est avant la date de début.'; return; }
     if (c.lien_inscription && !safeUrl(c.lien_inscription)) { $('#fErr').textContent = 'Le lien doit commencer par https://'; return; }
+    if (c.site_web && !safeUrl(c.site_web)) { $('#fErr').textContent = 'Le site officiel doit commencer par https://'; return; }
+    if (c.distance_km != null && !(c.distance_km > 0 && c.distance_km < 10000)) { $('#fErr').textContent = 'Distance invalide (en km, ex. 95 ou 12,5).'; return; }
+    if (c.denivele_m != null && !(Number.isInteger(c.denivele_m) && c.denivele_m >= 0 && c.denivele_m < 100000)) { $('#fErr').textContent = 'Dénivelé invalide (en mètres, nombre entier).'; return; }
     if (c.engagement_equipe && !c.min_coureurs) { $('#fErr').textContent = 'Indique le nombre minimum de coureurs pour l\'équipe.'; return; }
     var old = st.edit && course(st.edit);
     $('#fSave').disabled = true; $('#fErr').textContent = '';
@@ -684,14 +696,16 @@
     }).catch(function (e) { toast(e.message); });
   }
   // L'invitation passe par /api/admin (clé secrète côté serveur), avec le jeton de l'admin connecté.
-  function invite(d, btn) {
-    btn.disabled = true;
+  function adminApi(action, d) {
     return sb.auth.getSession().then(function (r) {
       var s = r.data.session; if (!s) throw err('Session expirée : reconnecte-toi.', 401);
-      return fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token }, body: JSON.stringify(Object.assign({ action: 'invite' }, d)) })
+      return fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token }, body: JSON.stringify(Object.assign({ action: action }, d)) })
         .then(function (res) { return res.json(); }, function () { throw err('Pas de connexion. Vérifie ton réseau.'); });
-    }).then(function (res) {
-      if (!res.ok) throw err(res.error || 'Invitation impossible.');
+    }).then(function (res) { if (!res.ok) throw err(res.error || 'Opération impossible.'); return res; });
+  }
+  function invite(d, btn) {
+    btn.disabled = true;
+    return adminApi('invite', d).then(function () {
       toast('Invitation envoyée à ' + d.email); openAdmin(); return true;
     }).catch(function (e) { toast(e.message); return false; })
       .then(function (ok) { btn.disabled = false; return ok; });
@@ -704,6 +718,35 @@
     invite(d, $('#iBtn')).then(function (ok) { if (ok) ['#iFirst', '#iLast', '#iEmail'].forEach(function (id) { $(id).value = ''; }); });
   });
   $('#adminBtn').addEventListener('click', openAdmin);
+
+  // Reprise de l'ancien calendrier : 1. le serveur propose une association ancien prénom -> compte,
+  // 2. l'admin corrige, 3. le serveur recopie courses et réponses (relançable sans doublon).
+  $('#migPlan').addEventListener('click', function (e) {
+    var btn = e.currentTarget; btn.disabled = true;
+    adminApi('migrationPlan', {}).then(function (plan) {
+      var selects = plan.membres.map(function (m) {
+        var s = h('select', { 'data-mid': m.id, 'aria-label': 'Compte de ' + m.prenom }, h('option', { value: '' }, '— ne pas reprendre —'),
+          plan.profiles.map(function (p) { return h('option', { value: p.id, selected: p.id === m.profile_id }, p.name); }));
+        return h('div', { class: 'trow' }, h('div', null, h('b', null, m.prenom), h('div', { class: 'meta' }, m.reponses + ' réponse(s)' + (m.actif ? '' : ' · ancien membre désactivé'))), s);
+      });
+      var go = h('button', { type: 'button', class: 'btn primary' }, plan.deja ? 'Relancer la reprise' : 'Lancer la reprise');
+      go.addEventListener('click', function () {
+        var mapping = {};
+        $('#migBox').querySelectorAll('select').forEach(function (s) { if (s.value) mapping[s.dataset.mid] = s.value; });
+        go.disabled = true;
+        adminApi('migrationRun', { mapping: mapping }).then(function (r) {
+          fill($('#migBox'), h('p', { class: 'meta' }, '✓ ' + r.events + ' course(s) et ' + r.participants + ' réponse(s) reprises.'
+            + (r.skipped.length ? ' Non reprises (pas de compte) : ' + r.skipped.map(function (x) { return x.prenom + ' (' + x.reponses + ')'; }).join(', ') + '.' : '')));
+          toast('Reprise terminée'); load();
+        }).catch(function (e2) { toast(e2.message); go.disabled = false; });
+      });
+      fill($('#migBox'),
+        h('p', { class: 'meta' }, 'Ancien calendrier : ' + plan.courses + ' course(s), ' + plan.corbeille + ' dans la corbeille, ' + plan.reponses + ' réponse(s).'
+          + (plan.deja ? ' Déjà reprises ici : ' + plan.deja + ' course(s). Relancer remet ces courses dans l\'état de l\'ancien calendrier.' : '')),
+        h('p', { class: 'meta' }, 'Associe chaque ancien prénom à son compte (proposé automatiquement quand le prénom est identique). Les réponses d\'un prénom sans compte ne sont pas reprises : tu pourras relancer après l\'avoir invité.'),
+        h('div', { class: 'list' }, selects), h('div', { class: 'links' }, go));
+    }).catch(function (e2) { toast(e2.message); btn.disabled = false; });
+  });
 
   /* -------------------------------------------------------------------
      PROFILS ET ÉQUIPE

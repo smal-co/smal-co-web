@@ -9,6 +9,7 @@ Scripts à coller dans **Supabase → SQL Editor**, dans cet ordre. Toujours sur
 | 3 | `migrations/002_premier_admin.sql` : te nomme administrateur (remplace l'adresse dans l'éditeur) | oui | oui |
 | 4 | `migrations/003_photos_profils.sql` : espace privé des photos de profil | oui | oui |
 | 5 | `tests/003_photos_tests.sql` : 7 tests de sécurité des photos (`ok = true` partout) | oui | **non** |
+| 6 | `migrations/004_purge_corbeille.sql` : vide chaque nuit la corbeille de plus de 30 jours | oui | oui |
 
 Règles :
 - Une migration ne se lance qu'**une fois** par projet. Une nouvelle évolution = un nouveau fichier `003_…`.

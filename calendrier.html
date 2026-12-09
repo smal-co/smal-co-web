@@ -164,6 +164,10 @@
           <label>Fin (si plusieurs jours)<input type="date" id="fEnd"></label>
           <label>Catégorie / format<input id="fCat" maxlength="80" placeholder="Open 2-3 · 95 km"></label>
           <label>Clôture des inscriptions<input type="date" id="fDeadline"></label>
+          <label>Distance (km)<input type="number" id="fKm" min="0.1" max="9999" step="0.1" inputmode="decimal" placeholder="95"></label>
+          <label>Dénivelé + (m)<input type="number" id="fDplus" min="0" max="99999" step="1" inputmode="numeric" placeholder="1200"></label>
+          <label>Organisateur<input id="fOrga" maxlength="80" placeholder="Club, comité…"></label>
+          <label>Site officiel<input id="fSite" maxlength="300" inputmode="url" placeholder="https://…"></label>
           <label class="check"><input type="checkbox" id="fTeam">Engagement en équipe</label>
           <label id="fTeamMinBox" hidden>Coureurs mini<input type="number" id="fTeamMin" min="1" max="30" placeholder="Ex. 4"></label>
           <label class="check full"><input type="checkbox" id="fStaff">Staff nécessaire</label>
@@ -233,6 +237,9 @@
     <div class="list" id="reqList"></div>
     <div class="sec-t admin-sec">Comptes</div>
     <div class="list" id="memberList"></div>
+    <div class="sec-t admin-sec">Reprise de l'ancien calendrier</div>
+    <p class="meta">Recopie les courses et les réponses de l'ancien calendrier (code team). L'ancien calendrier n'est pas modifié. À faire une fois, après avoir invité les membres.</p>
+    <div id="migBox"><button type="button" class="btn" id="migPlan">Préparer la reprise</button></div>
     <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
   </div>
 </div>
