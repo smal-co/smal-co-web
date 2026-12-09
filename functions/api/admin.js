@@ -10,6 +10,7 @@
 //  elle-même qui dit s'il est administrateur actif (fonction is_admin()).
 // =====================================================================
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const POLES = ['velo', 'trail'];
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export async function onRequestPost({ request, env }) {
@@ -59,6 +60,8 @@ async function invite(req, adminId, env, origin) {
   if (!first || first.length > 40) throw new ApiError('Le prénom est obligatoire (40 caractères max).', 400);
   if (last.length > 60) throw new ApiError('Nom trop long (60 caractères max).', 400);
   if (requestId && !UUID.test(requestId)) throw new ApiError('Demande inconnue.', 400);
+  const poles = POLES.filter((p) => Array.isArray(req.poles) && req.poles.includes(p));
+  if (!poles.length) throw new ApiError('Choisis au moins un calendrier (Vélo et/ou Trail).', 400);
 
   const asServer = {
     apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -80,7 +83,7 @@ async function invite(req, adminId, env, origin) {
   const patch = (table, id, body) => fetch(`${base(env)}/rest/v1/${table}?id=eq.${id}`, {
     method: 'PATCH', headers: { ...asServer, Prefer: 'return=minimal' }, body: JSON.stringify(body),
   }).then((r) => { if (!r.ok) throw new Error(`${table} ${r.status}`); });
-  await patch('profiles', user.id, { account_status: 'active' });
+  await patch('profiles', user.id, { account_status: 'active', poles });
   if (requestId) await patch('membership_requests', requestId, { status: 'approved', reviewed_at: new Date().toISOString(), reviewed_by: adminId });
   return { id: user.id };
 }
@@ -133,7 +136,8 @@ async function migrationPlan(env) {
 
 async function migrationRun(req, env) {
   const old = await readOld(env);
-  const known = new Set((await rest(env, 'profiles?select=id')).map((p) => p.id));
+  const current = await rest(env, 'profiles?select=id,poles');
+  const known = new Set(current.map((p) => p.id));
   const mapping = {}, used = new Set();
   for (const m of old.membres) {
     const pid = String((req.mapping || {})[m.id] || '');
@@ -146,8 +150,12 @@ async function migrationRun(req, env) {
   // 1. On mémorise l'association ancien prénom -> compte (profiles.legacy_membre_id).
   const minimal = { Prefer: 'return=minimal' };
   await rest(env, 'profiles?legacy_membre_id=not.is.null', { method: 'PATCH', headers: minimal, body: JSON.stringify({ legacy_membre_id: null }) });
+  // … et on ouvre au compte le(s) calendrier(s) de l'ancien membre (en plus de ceux déjà cochés).
   for (const [mid, pid] of Object.entries(mapping)) {
-    await rest(env, `profiles?id=eq.${pid}`, { method: 'PATCH', headers: minimal, body: JSON.stringify({ legacy_membre_id: Number(mid) }) });
+    const oldPole = old.membres.find((m) => String(m.id) === mid).pole;
+    const had = current.find((p) => p.id === pid).poles || [];
+    const poles = POLES.filter((p) => had.includes(p) || oldPole === p || oldPole === 'les2');
+    await rest(env, `profiles?id=eq.${pid}`, { method: 'PATCH', headers: minimal, body: JSON.stringify({ legacy_membre_id: Number(mid), poles }) });
   }
 
   // 2. Les courses (corbeille comprise). Créateur / modificateur : ancien prénom -> compte.

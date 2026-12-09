@@ -32,6 +32,7 @@
   var COLOR = { velo: 'var(--velo)', trail: 'var(--trail)' };
   var STATUTS = [['partant', 'Partant'], ['inscrit', 'Inscrit'], ['peut-etre', 'Peut-être'], ['pas-dispo', 'Pas dispo']];
   var LABEL = {}; STATUTS.forEach(function (s) { LABEL[s[0]] = s[1]; });
+  var ICON = { partant: '✓', inscrit: '★', 'peut-etre': '?', 'pas-dispo': '✕' };
 
   function $(sel) { return document.querySelector(sel); }
 
@@ -304,7 +305,7 @@
     return sb.auth.getUser().then(function (r) {
       var u = r.data && r.data.user;
       if (!u) throw err('Session expirée : reconnecte-toi.', 401);
-      return Promise.all([sb.from('profiles').select('first_name, account_status, primary_discipline').eq('id', u.id).single(), sb.rpc('is_admin')])
+      return Promise.all([sb.from('profiles').select('first_name, account_status, primary_discipline, poles').eq('id', u.id).single(), sb.rpc('is_admin')])
         .then(function (res) {
           var p = chk(res[0]);
           if (p.account_status !== 'active') {
@@ -314,10 +315,18 @@
             showGate('status'); return;
           }
           st.admin = chk(res[1]) === true; st.moi = u.id;
-          var pole = gateView && gateView !== 'all' ? gateView : (p.primary_discipline === 'trail' || p.primary_discipline === 'course' ? 'trail' : 'velo');
-          session = { membre: u.id, prenom: p.first_name, pole: pole };
+          // Calendriers autorisés : ceux du compte (les deux pour un admin). La base applique la même règle.
+          var poles = st.admin ? ['velo', 'trail'] : ['velo', 'trail'].filter(function (x) { return (p.poles || []).indexOf(x) >= 0; });
+          if (!poles.length) {
+            $('#statusMsg').textContent = 'Ton compte n\'est rattaché à aucun calendrier (Vélo ou Trail) pour l\'instant. Demande à un administrateur de l\'ouvrir.';
+            showGate('status'); return;
+          }
+          var pole = gateView && poles.indexOf(gateView) >= 0 ? gateView
+            : poles.indexOf(p.primary_discipline === 'trail' || p.primary_discipline === 'course' ? 'trail' : 'velo') >= 0
+              ? (p.primary_discipline === 'trail' || p.primary_discipline === 'course' ? 'trail' : 'velo') : poles[0];
+          session = { membre: u.id, prenom: p.first_name, pole: pole, poles: poles };
           $('#adminBtn').hidden = !st.admin;
-          if (gateView) history.replaceState(null, '', '#' + gateView);
+          if (gateView) history.replaceState(null, '', '#' + (poles.length > 1 || gateView === pole ? gateView : pole));
           showApp(); applyHash(); listen();
           return load().then(applyHash);
         });
@@ -410,7 +419,11 @@
     $('#stNext').textContent = n ? (daysTo(n.date_debut) <= 0 ? 'Auj.' : 'J-' + daysTo(n.date_debut)) : '–';
     $('#stNextL').textContent = n ? n.nom : 'Prochaine course';
     $('#stMine').textContent = st.ready ? up.filter(iGo).length : '–';
-    $('#meName').textContent = session ? session.prenom : '–'; $('#meName').dataset.profile = st.moi || '';
+    $('#meName').textContent = session ? session.prenom : '–'; $('#meProfile').dataset.profile = st.moi || '';
+    var both = !session || !session.poles || session.poles.length > 1;
+    document.body.dataset.poles = both ? 'both' : session.poles[0]; // un seul pôle : onglets et choix du pôle masqués
+    $('#meBtn').hidden = !session;
+    if (session) fill($('#meAv'), avatar(profile(st.moi) || { first_name: session.prenom }, 'hd'));
     $('#trashBtn').textContent = 'Corbeille' + (st.corbeille.length ? ' (' + st.corbeille.length + ')' : '');
   }
 
@@ -515,8 +528,9 @@
 
         // Ma réponse
         h('div', null, h('div', { class: 'sec-t' }, 'Ma réponse'),
-          h('div', { class: 'rsvp' }, STATUTS.map(function (s) {
-            return h('button', { type: 'button', 'data-st': s[0], 'aria-pressed': String(m.statut === s[0]) }, s[1]);
+          h('div', { class: 'rsvp', role: 'group', 'aria-label': 'Ma réponse' }, STATUTS.map(function (s) {
+            return h('button', { type: 'button', class: 'st-' + s[0], 'data-st': s[0], 'aria-pressed': String(m.statut === s[0]) },
+              h('span', { class: 'dot', 'aria-hidden': 'true' }, ICON[s[0]]), h('span', { class: 'lbl' }, s[1]));
           }))),
         h('div', { class: 'box' },
           h('div', null, h('b', { style: 'font-size:14px' }, 'Dispo en staff'), h('div', { class: 'meta' }, 'Voiture, ravito, assistance…')),
@@ -581,6 +595,7 @@
      ----------------------------------------------------------------- */
   var fDisc = 'velo';
   function setFormDisc(v) {
+    if (session && session.poles && session.poles.indexOf(v) < 0) v = session.pole;
     fDisc = v;
     document.querySelectorAll('#fDisc button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === v)); });
     $('#fCat').placeholder = v === 'velo' ? 'Open 2-3 · 95 km' : 'Trail 32 km · 1 200 D+';
@@ -674,7 +689,7 @@
   }
   function openAdmin() {
     Promise.all([
-      sb.from('profiles').select('id, first_name, last_name, account_status').order('first_name'),
+      sb.from('profiles').select('id, first_name, last_name, account_status, poles').order('first_name'),
       sb.from('user_roles').select('user_id'),
       sb.from('membership_requests').select('id, email, first_name, last_name, message').eq('status', 'pending').order('created_at')
     ]).then(function (r) {
@@ -683,7 +698,11 @@
         return h('div', { class: 'trow' },
           h('div', null, h('b', null, fullName(q)), h('div', { class: 'meta' }, q.email + (q.message ? ' · ' + q.message : ''))),
           h('div', { class: 'links' },
-            h('button', { type: 'button', class: 'btn primary', onclick: function (e) { invite({ email: q.email, first_name: q.first_name, last_name: q.last_name || '', request_id: q.id }, e.currentTarget); } }, 'Inviter'),
+            h('button', { type: 'button', class: 'btn primary', onclick: function () {
+              $('#iFirst').value = q.first_name; $('#iLast').value = q.last_name || ''; $('#iEmail').value = q.email;
+              $('#inviteForm').dataset.request = q.id; $('#iErr').textContent = 'Choisis son ou ses calendriers, puis « Envoyer l\'invitation ».';
+              $('#inviteForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } }, 'Inviter…'),
             h('button', { type: 'button', class: 'btn', onclick: function (e) {
               adminDo(e.currentTarget, sb.from('membership_requests').update({ status: 'rejected', reviewed_at: new Date().toISOString(), reviewed_by: st.moi }).eq('id', q.id), 'Demande refusée');
             } }, 'Refuser')));
@@ -691,7 +710,17 @@
       fill($('#memberList'), profiles.map(function (p) {
         var isAdmin = admins.indexOf(p.id) >= 0, me = p.id === st.moi, on = p.account_status === 'active';
         return h('div', { class: 'trow' },
-          h('div', null, h('button', { type: 'button', class: 'me-name', 'data-profile': p.id }, fullName(p)), h('div', { class: 'meta' }, ACCOUNT[p.account_status] + (isAdmin ? ' · Admin' : '') + (me ? ' · toi' : ''))),
+          h('div', null, h('button', { type: 'button', class: 'me-name', 'data-profile': p.id }, fullName(p)), h('div', { class: 'meta' }, ACCOUNT[p.account_status] + (isAdmin ? ' · Admin (voit tout)' : '') + (me ? ' · toi' : '')),
+            h('div', { class: 'pole-pick' }, [['velo', 'Vélo'], ['trail', 'Trail']].map(function (x) {
+              var box = h('input', { type: 'checkbox', checked: (p.poles || []).indexOf(x[0]) >= 0 });
+              box.addEventListener('change', function () {
+                var next = ['velo', 'trail'].filter(function (k) { return k === x[0] ? box.checked : (p.poles || []).indexOf(k) >= 0; });
+                sb.from('profiles').update({ poles: next }).eq('id', p.id).select('id').then(chk).then(function () {
+                  p.poles = next; toast(fullName(p) + ' : ' + (next.length ? next.map(function (k) { return k === 'velo' ? 'Vélo' : 'Trail'; }).join(' + ') : 'aucun calendrier'));
+                }).catch(function (e2) { box.checked = !box.checked; toast(e2.message); });
+              });
+              return h('label', { class: 'pill-check' }, box, x[1]);
+            }))),
           me ? null : h('div', { class: 'links' }, // pas d'action sur soi-même (on ne peut pas se retirer le dernier rôle admin par erreur)
             h('button', { type: 'button', class: 'btn', onclick: function (e) {
               adminDo(e.currentTarget, sb.from('profiles').update({ account_status: on ? 'suspended' : 'active' }).eq('id', p.id), on ? 'Compte suspendu' : 'Compte activé');
@@ -720,12 +749,19 @@
   }
   $('#inviteForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    var d = { first_name: $('#iFirst').value.trim(), last_name: $('#iLast').value.trim(), email: $('#iEmail').value.trim() };
+    var d = { first_name: $('#iFirst').value.trim(), last_name: $('#iLast').value.trim(), email: $('#iEmail').value.trim(),
+      poles: ['velo', 'trail'].filter(function (x) { return $('#iPole_' + x).checked; }), request_id: $('#inviteForm').dataset.request || undefined };
     if (!d.first_name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) { $('#iErr').textContent = 'Prénom et adresse e-mail valides obligatoires.'; return; }
+    if (!d.poles.length) { $('#iErr').textContent = 'Coche au moins un calendrier : Vélo et/ou Trail.'; return; }
     $('#iErr').textContent = '';
-    invite(d, $('#iBtn')).then(function (ok) { if (ok) ['#iFirst', '#iLast', '#iEmail'].forEach(function (id) { $(id).value = ''; }); });
+    invite(d, $('#iBtn')).then(function (ok) { if (ok) { ['#iFirst', '#iLast', '#iEmail'].forEach(function (id) { $(id).value = ''; }); delete $('#inviteForm').dataset.request; } });
   });
   $('#adminBtn').addEventListener('click', openAdmin);
+  // Menu du compte (avatar en haut à droite)
+  function menu(open) { $('#meMenu').hidden = !open; $('#meBtn').setAttribute('aria-expanded', String(open)); }
+  $('#meBtn').addEventListener('click', function (e) { e.stopPropagation(); menu($('#meMenu').hidden); });
+  document.addEventListener('click', function (e) { if (!$('#meMenu').hidden && (!e.target.closest('#meMenu') || e.target.closest('button'))) menu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu(false); });
   $('#infoForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var t = $('#infoTitle').value.trim(), m = $('#infoMsg').value.trim();
@@ -791,7 +827,6 @@
     session = s.session;
     st.courses = s.d.courses; st.corbeille = []; st.membres = s.d.membres; st.moi = s.d.moi; st.profiles = s.d.profiles;
     st.ready = true; st.admin = false;
-    $('#meName').textContent = session.prenom;
     showApp(); applyHash(); netState();
     return true;
   }
@@ -804,7 +839,7 @@
   var notifs = [], vapidKey = null;
   var NTYPE = { course: 'Nouvelle course', participation: 'Participation', modification: 'Modification', annulation: 'Annulation', rappel: 'Rappel', info: 'Info SMAL & CO' };
   var PREFS = [['courses', 'Nouvelles compétitions'], ['participations', 'Participations à mes courses'], ['modifications', 'Modifications et annulations'], ['rappels', 'Rappels d\'inscription'], ['infos', 'Informations de l\'association']];
-  function badge() { var n = notifs.filter(function (x) { return !x.is_read; }).length; $('#notifCount').textContent = n > 9 ? '9+' : n; $('#notifCount').hidden = !n; }
+  function badge() { var n = notifs.filter(function (x) { return !x.is_read; }).length; $('#notifCount').textContent = n > 9 ? '9+' : n; $('#notifCount').hidden = !n; $('#meDot').hidden = !n; }
   function loadNotifs() {
     return sb.from('notifications').select('id, event_id, notification_type, title, message, is_read, created_at')
       .order('created_at', { ascending: false }).limit(50).then(chk)
@@ -1086,12 +1121,14 @@
      ----------------------------------------------------------------- */
   // Onglets et liens directs : #velo, #trail, #all, #course=<id>
   document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { location.hash = b.dataset.d; }); });
+  function canView(v) { var ps = (session && session.poles) || ['velo', 'trail']; return v === 'all' ? ps.length > 1 : ps.indexOf(v) >= 0; }
   function applyHash() {
     var hsh = location.hash.slice(1);
     var mc = /^course=([0-9a-f-]{36}|c_[a-f0-9]+)$/.exec(hsh);
     if (mc) { st.open = mc[1]; var c = course(mc[1]); if (c && st.disc !== 'all' && c.pole !== st.disc) st.disc = c.pole; }
     else if (['velo', 'trail', 'all'].indexOf(hsh) >= 0) st.disc = hsh;
     else if (session && !st.ready) st.disc = session.pole;
+    if (session && !canView(st.disc)) st.disc = session.pole;
     if (st.ready) render(); else renderHead();
   }
   window.addEventListener('hashchange', applyHash);

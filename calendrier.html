@@ -34,6 +34,16 @@
     <button type="button" role="tab" data-d="trail" aria-selected="false"><i></i>Trail</button>
     <button type="button" role="tab" data-d="all" aria-selected="false"><i></i>Tout</button>
   </nav>
+  <!-- Compte : photo ronde en haut à droite, ouvre le menu (profil, notifications, déconnexion) -->
+  <button type="button" class="me-btn" id="meBtn" aria-label="Mon compte" aria-haspopup="menu" aria-expanded="false" aria-controls="meMenu" hidden><span id="meAv"></span><span class="me-dot" id="meDot" hidden></span></button>
+  <div class="menu" id="meMenu" role="menu" hidden>
+    <div class="menu-head"><b id="meName">–</b><small>Mon compte</small></div>
+    <button type="button" role="menuitem" id="meProfile" data-profile="">Mon profil</button>
+    <button type="button" role="menuitem" id="notifBtn">Notifications <span class="count" id="notifCount" hidden>0</span></button>
+    <button type="button" role="menuitem" id="adminBtn" hidden>Membres (admin)</button>
+    <button type="button" role="menuitem" data-install hidden>Installer l'appli</button>
+    <button type="button" role="menuitem" class="menu-out" id="logoutBtn">Se déconnecter</button>
+  </div>
 </div></header>
 
 <!-- Écran d'entrée : choix du calendrier (3 cartes), puis code team, puis prénom -->
@@ -110,16 +120,13 @@
     <button type="button" class="btn primary" id="addBtn">+ Ajouter une course</button>
     <button type="button" class="btn" id="weekBtn">Message du lundi</button>
     <button type="button" class="btn ghost" id="trashBtn">Corbeille</button>
-    <button type="button" class="btn ghost" id="notifBtn" aria-label="Notifications">🔔 Notifs <span class="count" id="notifCount" hidden>0</span></button>
     <button type="button" class="btn ghost" id="teamBtn">L'équipe</button>
-    <button type="button" class="btn ghost" id="adminBtn" hidden>Membres</button>
   </div>
   <div class="stats">
     <div><b id="stCount">–</b><span>Courses à venir</span></div>
     <div><b id="stNext">–</b><span id="stNextL">Prochaine course</span></div>
     <div><b id="stMine">–</b><span>Où je suis partant</span></div>
   </div>
-  <div class="me">Connecté : <button type="button" class="me-name" id="meName">–</button> <button type="button" class="link" id="logoutBtn">Se déconnecter</button><span data-install hidden> · <button type="button" class="link">Installer l'appli</button></span></div>
 </div></section>
 
 <main class="wrap">
@@ -152,7 +159,7 @@
     <div class="eyebrow" id="formEyebrow">Nouvelle course</div>
     <h2 class="disp" id="formTitle">Ajouter une course</h2>
     <div class="form">
-      <div class="full"><div class="sec-t">Pôle</div><div class="seg" id="fDisc"><button type="button" data-v="velo">Vélo</button><button type="button" data-v="trail">Trail</button></div></div>
+      <div class="full" id="fDiscBox"><div class="sec-t">Pôle</div><div class="seg" id="fDisc"><button type="button" data-v="velo">Vélo</button><button type="button" data-v="trail">Trail</button></div></div>
       <label class="full">Nom de la course *<input id="fName" maxlength="80" placeholder="Ex. Grand Prix de Plouzané"></label>
       <label>Date *<input type="date" id="fDate"></label>
       <label>Lieu<input id="fPlace" maxlength="80" placeholder="Ville (29)"></label>
@@ -251,6 +258,7 @@
       <label>Prénom *<input id="iFirst" maxlength="40"></label>
       <label>Nom<input id="iLast" maxlength="60"></label>
       <label class="full">Adresse e-mail *<input id="iEmail" type="email" inputmode="email" maxlength="200"></label>
+      <div class="full"><div class="sec-t">Calendrier(s) *</div><div class="pole-pick"><label class="pill-check"><input type="checkbox" id="iPole_velo">Vélo</label><label class="pill-check"><input type="checkbox" id="iPole_trail">Trail</label></div></div>
       <div class="err full" id="iErr" role="alert"></div>
       <div class="full"><button class="btn primary" type="submit" id="iBtn">Envoyer l'invitation</button></div>
     </form>
