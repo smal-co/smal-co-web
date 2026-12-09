@@ -225,7 +225,9 @@ body[data-view=trail] .hero::before{background-image:url(../img/calendrier/fond-
 /* --- 10. Fenêtres (formulaire, message du lundi, corbeille) --- */
 .modal{position:fixed;inset:0;z-index:60;display:none;align-items:flex-start;justify-content:center;padding:clamp(12px,4vh,48px) 12px;overflow-y:auto;background:rgba(0,0,0,.65);backdrop-filter:blur(4px)}
 .modal.on{display:flex}
-.card{background:var(--bg2);border:1px solid var(--line);border-top:4px solid var(--acc);width:min(640px,100%);padding:24px}
+.card{background:var(--bg2);border:1px solid var(--line);border-top:4px solid var(--acc);width:min(640px,100%);padding:24px;position:relative;z-index:1}
+/* iPhone : réponse immédiate au toucher des boutons des fenêtres */
+.modal .btn{touch-action:manipulation;cursor:pointer;position:relative;z-index:2;-webkit-tap-highlight-color:transparent}
 .card h2{font-size:34px;margin:8px 0 18px}
 .card > .meta{margin-bottom:12px}
 .form{display:grid;grid-template-columns:1fr 1fr;gap:14px}
