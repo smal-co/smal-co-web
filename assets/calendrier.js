@@ -587,7 +587,12 @@
       return;
     }
     document.querySelectorAll('#installModal [data-os]').forEach(function (l) { l.hidden = l.dataset.os !== (isIOS ? 'ios' : 'mac'); });
+    $('#installShare').hidden = !(isIOS && navigator.share);
     $('#installModal').classList.add('on');
+  });
+  // iPhone : ouvre directement la feuille de partage, où se trouve « Sur l'écran d'accueil ».
+  $('#installShare').addEventListener('click', function () {
+    navigator.share({ title: 'SMAL & CO — Calendrier', url: location.href }).catch(function () {});
   });
 
   /* -------------------------------------------------------------------

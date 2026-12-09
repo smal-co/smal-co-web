@@ -173,16 +173,17 @@
   <div class="card">
     <div class="eyebrow">Sur l'écran d'accueil</div>
     <h2 class="disp" id="installTitle">Installer l'appli</h2>
-    <ol class="steps" data-os="ios">
-      <li>Appuie sur le bouton <b>Partager</b> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Partager" role="img"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg> (carré avec une flèche vers le haut), en bas de Safari sur iPhone, en haut sur iPad.</li>
-      <li>Choisis <b>« Sur l'écran d'accueil »</b>, puis <b>Ajouter</b>.</li>
+    <ol class="steps" data-os="ios" start="0">
+      <li>Lien ouvert depuis <b>WhatsApp</b> ou <b>Instagram</b> ? Appuie d'abord sur <b>« Ouvrir dans Safari »</b>.</li>
+      <li>Dans Safari, appuie sur <b>Partager</b> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Partager" role="img"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg> (carré avec une flèche vers le haut). Sur les iPhone récents, il est dans le bouton <b>« ··· »</b> à côté de la barre d'adresse, en bas.</li>
+      <li>Fais défiler vers le bas, choisis <b>« Sur l'écran d'accueil »</b>, puis <b>Ajouter</b>.</li>
     </ol>
     <ol class="steps" data-os="mac" hidden>
       <li>Dans Safari, ouvre le menu <b>Fichier</b> (ou le bouton <b>Partager</b> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Partager" role="img"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>).</li>
       <li>Choisis <b>« Ajouter au Dock »</b>, puis <b>Ajouter</b>.</li>
     </ol>
     <p class="meta">L'appli s'ouvre ensuite en plein écran, sans barre du navigateur.</p>
-    <div class="foot"><button type="button" class="btn primary" data-close>Compris</button></div>
+    <div class="foot"><button type="button" class="btn" id="installShare" hidden>Partager / Installer</button><button type="button" class="btn primary" data-close>Compris</button></div>
   </div>
 </div>
 
