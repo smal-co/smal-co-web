@@ -574,6 +574,9 @@
   var ua = navigator.userAgent;
   var isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var isMacSafari = !isIOS && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg|Firefox|OPR/.test(ua);
+  // Navigateur intégré d'une appli (Instagram, Facebook, Gmail…) : Apple y masque « Sur l'écran d'accueil ».
+  // shortcut: WhatsApp ouvre souvent les liens dans une vue Safari impossible à distinguer ; l'étape 0 du guide couvre ce cas.
+  var inApp = isIOS && (/FBAN|FBAV|Instagram|WhatsApp|GSA\/|Line\//.test(ua) || !/Safari\//.test(ua));
   var installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   function showInstall(on) { document.querySelectorAll('[data-install]').forEach(function (b) { b.hidden = !on; }); }
   if (!installed && (isIOS || isMacSafari)) showInstall(true);
@@ -587,16 +590,10 @@
       return;
     }
     document.querySelectorAll('#installModal [data-os]').forEach(function (l) { l.hidden = l.dataset.os !== (isIOS ? 'ios' : 'mac'); });
-    // iPhone : le bouton mauve ouvre la feuille de partage (où se trouve « Sur l'écran d'accueil ») ; « Fermer » devient discret.
-    var canShare = isIOS && !!navigator.share, cl = $('#installClose');
-    $('#installShare').hidden = !canShare;
-    cl.className = canShare ? 'btn ghost' : 'btn primary'; cl.textContent = canShare ? 'Fermer' : 'Compris';
+    $('#installInApp').hidden = !inApp;
     $('#installModal').classList.add('on');
   });
-  // Écouteurs posés directement sur les boutons (plus fiable au toucher sur Safari iPhone que l'écouteur global).
-  $('#installShare').addEventListener('click', function () {
-    navigator.share({ title: 'SMAL & CO — Calendrier', url: location.href }).catch(function () {});
-  });
+  // Écouteur posé directement sur le bouton (plus fiable au toucher sur Safari iPhone que l'écouteur global).
   $('#installClose').addEventListener('click', function () { $('#installModal').classList.remove('on'); });
 
   /* -------------------------------------------------------------------
