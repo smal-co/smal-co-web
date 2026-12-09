@@ -564,6 +564,32 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') load(); });
 
   /* -------------------------------------------------------------------
+     APPLI INSTALLABLE (PWA)
+     Chrome / Edge / Android : vraie fenêtre d'installation (beforeinstallprompt).
+     iPhone / iPad / Safari Mac : Apple ne la propose pas, on affiche un petit guide.
+     ----------------------------------------------------------------- */
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(function () {});
+  var installEvt = null;
+  var ua = navigator.userAgent;
+  var isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var isMacSafari = !isIOS && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg|Firefox|OPR/.test(ua);
+  var installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  function showInstall(on) { document.querySelectorAll('[data-install]').forEach(function (b) { b.hidden = !on; }); }
+  if (!installed && (isIOS || isMacSafari)) showInstall(true);
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; showInstall(true); });
+  window.addEventListener('appinstalled', function () { installEvt = null; showInstall(false); toast('Appli installée'); });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-install]')) return;
+    if (installEvt) {
+      installEvt.prompt();
+      installEvt.userChoice.then(function () { installEvt = null; showInstall(false); });
+      return;
+    }
+    document.querySelectorAll('#installModal [data-os]').forEach(function (l) { l.hidden = l.dataset.os !== (isIOS ? 'ios' : 'mac'); });
+    $('#installModal').classList.add('on');
+  });
+
+  /* -------------------------------------------------------------------
      DÉMARRAGE
      ----------------------------------------------------------------- */
   if (session) { showApp(); applyHash(); load().then(applyHash); }

@@ -1,16 +1,17 @@
 {
-  "name": "SMAL & CO",
+  "id": "/calendrier",
+  "name": "SMAL & CO — Calendrier",
   "short_name": "SMAL & CO",
+  "description": "Le calendrier des courses de la team SMAL & CO.",
   "lang": "fr",
-  "start_url": "index.html",
+  "start_url": "/calendrier",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#111215",
-  "theme_color": "#111215",
+  "background_color": "#08080a",
+  "theme_color": "#08080a",
   "icons": [
-    {
-      "src": "logos/smal-mark.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
+    { "src": "/logos/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/logos/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/logos/app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
