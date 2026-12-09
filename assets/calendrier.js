@@ -109,11 +109,25 @@
      4. ÉCRAN DE CONNEXION
      ----------------------------------------------------------------- */
   var pendingCode = null;
+  var gateView = null; // carte choisie : velo, trail ou all (vue ouverte après connexion)
   function showGate() {
     $('#app').hidden = true; $('#gate').hidden = false;
     $('#codeForm').hidden = false; $('#pickBox').hidden = true;
     $('#codeErr').textContent = ''; $('#codeInput').value = '';
+    pickView(null);
   }
+  // Étape 1 : choix d'une carte. On montre le panneau du code juste en dessous.
+  function pickView(v) {
+    gateView = v;
+    document.querySelectorAll('#poles .pole').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === v)); });
+    $('#poles').classList.toggle('chosen', !!v);
+    $('#gatePanel').hidden = !v;
+    if (!v) return;
+    if (v !== 'all') document.body.dataset.disc = v; // couleur d'accent du pôle choisi
+    $('#gatePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setTimeout(function () { if (!$('#codeForm').hidden) $('#codeInput').focus(); }, 300);
+  }
+  $('#poles').addEventListener('click', function (e) { var b = e.target.closest('.pole'); if (b) pickView(b.dataset.v); });
   function showApp() { $('#gate').hidden = true; $('#app').hidden = false; }
 
   $('#codeForm').addEventListener('submit', function (e) {
@@ -133,7 +147,9 @@
   });
   function choose(m) {
     saveSession({ code: pendingCode.code, pole: pendingCode.pole, membre: m.id, prenom: m.prenom });
-    st.disc = pendingCode.pole; pendingCode = null;
+    // Vue = carte choisie (« Les deux » ouvre Tout), sinon le pôle du code.
+    var v = gateView || pendingCode.pole; pendingCode = null;
+    history.replaceState(null, '', '#' + v);
     showApp(); applyHash(); load();
   }
   $('#pickBack').addEventListener('click', showGate);
@@ -541,5 +557,8 @@
      DÉMARRAGE
      ----------------------------------------------------------------- */
   if (session) { showApp(); applyHash(); load().then(applyHash); }
-  else { showGate(); }
+  else { showGate(); gateHash(); }
+  // Lien direct #velo / #trail / #all (ou onglet du haut) avant connexion : la carte correspondante est choisie.
+  function gateHash() { var hv = location.hash.slice(1); if (!session && ['velo', 'trail', 'all'].indexOf(hv) >= 0) pickView(hv); }
+  window.addEventListener('hashchange', gateHash);
 })();

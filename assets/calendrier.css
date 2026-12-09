@@ -49,9 +49,10 @@ a{color:inherit}
 /* --- 4. Barre du haut --- */
 .top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(8,8,10,.9);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);z-index:20;padding-top:env(safe-area-inset-top)}
 .top-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:64px}
-.logo{font-family:var(--impact);font-size:22px;letter-spacing:.02em;text-transform:uppercase;text-decoration:none;white-space:nowrap}
-.logo span{color:var(--acc);transition:color .3s}
-.logo small{margin-left:10px;vertical-align:middle}
+.logo{display:flex;align-items:center;text-decoration:none;white-space:nowrap}
+.logo img{height:24px;width:auto;display:block}
+/* Le mot « Calendrier » prend la couleur du pôle affiché */
+.logo small{margin-left:14px;padding-left:14px;border-left:1px solid var(--line);color:var(--acc);transition:color .3s}
 .tabs{display:flex;border:1px solid var(--line)}
 .tabs button{padding:10px 16px;font:600 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px}
 .tabs button i{width:8px;height:8px;display:inline-block}
@@ -61,9 +62,37 @@ a{color:inherit}
 @media(max-width:560px){.logo small{display:none}.tabs button{padding:10px 9px;letter-spacing:.08em}}
 
 /* --- 5. Écran de connexion --- */
-.gate{min-height:calc(100vh - 64px);display:flex;align-items:center;justify-content:center;padding:32px 16px}
-.gate-card{width:min(440px,100%);border:1px solid var(--line);border-top:4px solid var(--acc);background:var(--bg2);padding:28px}
-.gate h1{font-size:clamp(44px,10vw,64px);margin:12px 0 22px}
+/* Plein écran : photo d'équipe assombrie, puis cartes et panneau par-dessus */
+.gate{position:relative;isolation:isolate;overflow:hidden;min-height:calc(100vh - 64px);display:flex;align-items:center;padding:clamp(32px,6vw,72px) 0}
+.gate-bg{position:absolute;inset:0;z-index:-2}
+.gate-bg img{width:100%;height:100%;object-fit:cover;object-position:center 35%;display:block}
+.gate::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(8,8,10,.55) 0%,rgba(8,8,10,.8) 55%,var(--bg) 100%)}
+.gate-in{width:100%}
+.gate h1{font-size:clamp(40px,7vw,80px);margin:12px 0 clamp(20px,3vw,32px)}
+/* Cartes : reprise du style des cartes de pôles de l'accueil (numéro, carré de couleur, flèche, filet au survol) */
+.poles{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;counter-reset:pole}
+.pole{position:relative;display:block;aspect-ratio:4/3.5;overflow:hidden;border:1px solid var(--line);background:var(--bg2);text-align:left;counter-increment:pole;transition:border-color .3s var(--ease)}
+.p-velo{--pc:var(--velo)}.p-trail{--pc:var(--trail)}.p-all{--pc:linear-gradient(90deg,var(--velo) 50%,var(--trail) 50%)}
+.pole img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .6s var(--ease)}
+.pole-duo img{width:50%}.pole-duo img+img{left:50%}
+.pole::before{content:counter(pole,decimal-leading-zero);position:absolute;top:16px;left:16px;z-index:2;padding:6px 8px;font:500 12px/1 var(--mono);letter-spacing:.14em;color:#fff;background:rgba(8,8,10,.7);border:1px solid var(--line)}
+.pole::after{content:"";position:absolute;left:0;right:0;bottom:0;z-index:3;height:3px;background:var(--pc);transform:scaleX(0);transform-origin:0 50%;transition:transform .25s var(--ease)}
+.pole-foot{position:absolute;inset:0;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:20px;background:linear-gradient(0deg,rgba(8,8,10,.88) 0%,rgba(8,8,10,0) 50%)}
+.pole-label{display:inline-flex;align-items:center;gap:12px;font:400 clamp(20px,2.1vw,30px)/1 var(--impact);text-transform:uppercase;letter-spacing:.03em;color:#fff}
+.pole-label i{width:10px;height:10px;flex:none;background:var(--pc)}
+.pole-label i.iv{background:var(--velo)}.pole-label i.it{background:var(--trail);margin-left:-8px}
+.pole-arrow{color:#fff;font-size:20px;opacity:.8;transition:transform .3s var(--ease),opacity .3s}
+.pole:hover,.pole:focus-visible{border-color:rgba(255,255,255,.45)}
+.pole:hover::after,.pole:focus-visible::after,.pole[aria-pressed=true]::after{transform:scaleX(1)}
+.pole:hover img{transform:scale(1.04)}
+.pole:hover .pole-arrow,.pole:focus-visible .pole-arrow{opacity:1;transform:translateX(4px)}
+.pole[aria-pressed=true]{border-color:rgba(255,255,255,.6)}
+.poles.chosen .pole[aria-pressed=false]{opacity:.45}
+/* Panneau code / prénom : discret, glisse sous les cartes */
+.gate-panel{margin-top:20px;max-width:560px;background:rgba(15,15,19,.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-left:3px solid var(--acc);padding:20px;animation:gateIn .35s var(--ease)}
+@keyframes gateIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* Mobile : cartes empilées en bandeaux */
+@media(max-width:700px){.poles{grid-template-columns:1fr;gap:10px}.pole{aspect-ratio:16/6.5}.pole-foot{padding:14px 16px}.pole::before{top:10px;left:10px}}
 .gate form{display:grid;gap:12px}
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin-bottom:14px}
 .pick button{padding:12px 10px;border:1px solid var(--line);font-weight:600;text-align:left}

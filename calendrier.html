@@ -19,7 +19,7 @@
 <body data-disc="velo">
 
 <header class="top"><div class="wrap top-in">
-  <a class="logo" href="/" aria-label="Retour au site SMAL & CO">SMAL <span>&amp;</span> CO <small class="eyebrow">Calendrier</small></a>
+  <a class="logo" href="/" aria-label="Retour au site SMAL & CO"><img src="logos/smal-co-blanc.png" alt="SMAL &amp; CO" width="682" height="125"><small class="eyebrow">Calendrier</small></a>
   <nav class="tabs" role="tablist" aria-label="Pôle affiché">
     <button type="button" role="tab" data-d="velo" aria-selected="true"><i></i>Vélo</button>
     <button type="button" role="tab" data-d="trail" aria-selected="false"><i></i>Trail</button>
@@ -27,22 +27,45 @@
   </nav>
 </div></header>
 
-<!-- Écran de connexion : code team puis choix du prénom -->
+<!-- Écran d'entrée : choix du calendrier (3 cartes), puis code team, puis prénom -->
 <section class="gate" id="gate" hidden>
-  <div class="gate-card">
-    <div class="eyebrow">Réservé aux membres</div>
-    <h1 class="disp">Calendrier<br><em>des courses</em></h1>
-    <form id="codeForm" novalidate>
-      <label>Code team<input id="codeInput" type="password" autocomplete="current-password" required placeholder="Donné dans le groupe WhatsApp"></label>
-      <div class="err" id="codeErr" role="alert"></div>
-      <button class="btn primary" type="submit" id="codeBtn">Entrer</button>
-    </form>
-    <div id="pickBox" hidden>
-      <div class="sec-t">Qui es-tu ?</div>
-      <div class="pick" id="pickList"></div>
-      <button class="link" type="button" id="pickBack">← Changer de code</button>
+  <!-- Photo de fond : version légère sur mobile -->
+  <picture class="gate-bg">
+    <source media="(max-width:800px)" srcset="img/calendrier-equipe-1080.webp">
+    <img src="img/calendrier-equipe.webp" alt="" width="1920" height="1281" decoding="async">
+  </picture>
+  <div class="wrap gate-in">
+    <div class="eyebrow">Réservé aux membres · Saison 2027</div>
+    <h1 class="disp">Choisis ton <em>calendrier</em></h1>
+    <!-- Mêmes cartes que la section des pôles de l'accueil du site -->
+    <div class="poles" id="poles">
+      <button type="button" class="pole p-velo" data-v="velo" aria-pressed="false">
+        <img src="img/maillot2.webp" alt="" width="800" height="533" decoding="async">
+        <span class="pole-foot"><span class="pole-label"><i></i>Calendrier Cyclisme</span><span class="pole-arrow" aria-hidden="true">→</span></span>
+      </button>
+      <button type="button" class="pole p-trail" data-v="trail" aria-pressed="false">
+        <img src="img/running-guerledan.webp" alt="" width="1777" height="1000" decoding="async">
+        <span class="pole-foot"><span class="pole-label"><i></i>Calendrier Trail</span><span class="pole-arrow" aria-hidden="true">→</span></span>
+      </button>
+      <button type="button" class="pole p-all pole-duo" data-v="all" aria-pressed="false">
+        <img src="img/maillot2.webp" alt="" width="800" height="533" decoding="async"><img src="img/running-guerledan.webp" alt="" width="1777" height="1000" decoding="async">
+        <span class="pole-foot"><span class="pole-label"><i class="iv"></i><i class="it"></i>Les deux calendriers</span><span class="pole-arrow" aria-hidden="true">→</span></span>
+      </button>
     </div>
-    <p class="fine">Le téléphone retient ton choix. Seuls ton prénom et tes réponses sont enregistrés (voir <a href="/confidentialite.html">Confidentialité</a>).</p>
+    <!-- Panneau discret qui apparaît sous les cartes après le choix -->
+    <div class="gate-panel" id="gatePanel" hidden>
+      <form id="codeForm" novalidate>
+        <label>Code team<input id="codeInput" type="password" autocomplete="current-password" required placeholder="Donné dans le groupe WhatsApp"></label>
+        <div class="err" id="codeErr" role="alert"></div>
+        <button class="btn primary" type="submit" id="codeBtn">Entrer</button>
+      </form>
+      <div id="pickBox" hidden>
+        <div class="sec-t">Qui es-tu ?</div>
+        <div class="pick" id="pickList"></div>
+        <button class="link" type="button" id="pickBack">← Changer de code</button>
+      </div>
+      <p class="fine">Le téléphone retient ton choix. Seuls ton prénom et tes réponses sont enregistrés (voir <a href="/confidentialite.html">Confidentialité</a>).</p>
+    </div>
   </div>
 </section>
 
