@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#08080a">
 <link rel="icon" href="/logos/app/favicon-v2.png" type="image/png">
 <!-- Appli installable (PWA) : manifeste + réglages iPhone / iPad -->
-<link rel="manifest" href="/site.webmanifest">
+<link rel="manifest" href="/site.webmanifest?v=3">
 <link rel="apple-touch-icon" href="/logos/app/apple-touch-icon-v2.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,10 +16,12 @@
 <meta name="apple-mobile-web-app-title" content="SMAL &amp; CO">
 <link rel="preload" href="fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/calendrier.css">
+<script src="assets/vendor/supabase-2.120.0.js" defer></script>
 <script src="assets/calendrier.js" defer></script>
 <!--
-  Calendrier des courses SMAL & CO (réservé aux membres, code team).
-  Toute la logique est dans assets/calendrier.js ; les données viennent de /api/calendrier.
+  Calendrier des courses SMAL & CO (réservé aux membres, comptes individuels).
+  Toute la logique est dans assets/calendrier.js ; les données sont dans Supabase
+  (bibliothèque officielle copiée dans assets/vendor/, réglages publics sur /api/config).
   Aucun script dans cette page (règle CSP du site) : uniquement des fichiers du site.
 -->
 </head>
@@ -32,6 +34,16 @@
     <button type="button" role="tab" data-d="trail" aria-selected="false"><i></i>Trail</button>
     <button type="button" role="tab" data-d="all" aria-selected="false"><i></i>Tout</button>
   </nav>
+  <!-- Compte : photo ronde en haut à droite, ouvre le menu (profil, notifications, déconnexion) -->
+  <button type="button" class="me-btn" id="meBtn" aria-label="Mon compte" aria-haspopup="menu" aria-expanded="false" aria-controls="meMenu" hidden><span id="meAv"></span><span class="me-dot" id="meDot" hidden></span></button>
+  <div class="menu" id="meMenu" role="menu" hidden>
+    <div class="menu-head"><b id="meName">–</b><small>Mon compte</small></div>
+    <button type="button" role="menuitem" id="meProfile" data-profile="">Mon profil</button>
+    <button type="button" role="menuitem" id="notifBtn">Notifications <span class="count" id="notifCount" hidden>0</span></button>
+    <button type="button" role="menuitem" id="adminBtn" hidden>Membres (admin)</button>
+    <button type="button" role="menuitem" data-install hidden>Installer l'appli</button>
+    <button type="button" role="menuitem" class="menu-out" id="logoutBtn">Se déconnecter</button>
+  </div>
 </div></header>
 
 <!-- Écran d'entrée : choix du calendrier (3 cartes), puis code team, puis prénom -->
@@ -57,17 +69,43 @@
     <!-- Panneau « verre dépoli » centré sous la carte choisie (les deux autres cartes sont masquées) -->
     <div class="gate-panel" id="gatePanel" hidden>
       <button class="link gate-back" type="button" id="gateBack">← Changer de calendrier</button>
-      <form id="codeForm" novalidate>
-        <label>Code team<input id="codeInput" type="password" autocomplete="current-password" required placeholder="Donné dans le groupe WhatsApp"></label>
-        <div class="err" id="codeErr" role="alert"></div>
-        <button class="btn primary" type="submit" id="codeBtn">Entrer</button>
+      <!-- Connexion personnelle (Supabase) : un seul formulaire visible à la fois -->
+      <form id="loginForm" data-panel="login" novalidate>
+        <label>Adresse e-mail<input id="loginEmail" type="email" autocomplete="username" inputmode="email" maxlength="200" required></label>
+        <label>Mot de passe<input id="loginPass" type="password" autocomplete="current-password" required></label>
+        <div class="err" id="loginErr" role="alert"></div>
+        <button class="btn primary" type="submit" id="loginBtn">Se connecter</button>
+        <div class="gate-links"><button class="link" type="button" data-show="forgot">Mot de passe oublié ?</button><button class="link" type="button" data-show="request">Demander une invitation</button></div>
       </form>
-      <div id="pickBox" hidden>
-        <div class="sec-t">Qui es-tu ?</div>
-        <div class="pick" id="pickList"></div>
-        <button class="link" type="button" id="pickBack">← Changer de code</button>
+      <form id="forgotForm" data-panel="forgot" hidden novalidate>
+        <div class="sec-t">Mot de passe oublié</div>
+        <label>Adresse e-mail<input id="forgotEmail" type="email" autocomplete="username" inputmode="email" maxlength="200" required></label>
+        <div class="err" id="forgotErr" role="alert"></div>
+        <button class="btn primary" type="submit" id="forgotBtn">Recevoir le lien par e-mail</button>
+        <button class="link" type="button" data-show="login">← Retour</button>
+      </form>
+      <form id="passForm" data-panel="pass" hidden novalidate>
+        <div class="sec-t">Bienvenue ! Choisis ton mot de passe</div>
+        <label>Nouveau mot de passe (8 caractères minimum)<input id="newPass" type="password" autocomplete="new-password" minlength="8" required></label>
+        <div class="err" id="passErr" role="alert"></div>
+        <button class="btn primary" type="submit" id="passBtn">Enregistrer et entrer</button>
+      </form>
+      <form id="requestForm" data-panel="request" hidden novalidate>
+        <div class="sec-t">Demander une invitation</div>
+        <label>Prénom *<input id="rFirst" autocomplete="given-name" maxlength="40" required></label>
+        <label>Nom<input id="rLast" autocomplete="family-name" maxlength="60"></label>
+        <label>Adresse e-mail *<input id="rEmail" type="email" autocomplete="email" inputmode="email" maxlength="200" required></label>
+        <label>Un mot pour le bureau<textarea id="rMsg" maxlength="500" placeholder="Vélo, trail, depuis quand tu cours avec nous…"></textarea></label>
+        <label class="trap" aria-hidden="true">Ne pas remplir<input id="rWebsite" tabindex="-1" autocomplete="off"></label>
+        <div class="err" id="requestErr" role="alert"></div>
+        <button class="btn primary" type="submit" id="requestBtn">Envoyer la demande</button>
+        <button class="link" type="button" data-show="login">← Retour</button>
+      </form>
+      <div id="statusBox" data-panel="status" hidden>
+        <p id="statusMsg" role="status"></p>
+        <button class="link" type="button" id="statusOut">Se déconnecter</button>
       </div>
-      <p class="fine">Le téléphone retient ton choix. Seuls ton prénom et tes réponses sont enregistrés (voir <a href="/confidentialite.html">Confidentialité</a>).</p>
+      <p class="fine">Connexion personnelle : ton adresse e-mail sert seulement à te connecter, elle n'est jamais affichée aux autres membres (voir <a href="/confidentialite.html">Confidentialité</a>).</p>
     </div>
     <button type="button" class="install-link" data-install hidden><span aria-hidden="true">⤓</span>Installer l'appli</button>
   </div>
@@ -82,13 +120,13 @@
     <button type="button" class="btn primary" id="addBtn">+ Ajouter une course</button>
     <button type="button" class="btn" id="weekBtn">Message du lundi</button>
     <button type="button" class="btn ghost" id="trashBtn">Corbeille</button>
+    <button type="button" class="btn ghost" id="teamBtn">L'équipe</button>
   </div>
   <div class="stats">
     <div><b id="stCount">–</b><span>Courses à venir</span></div>
     <div><b id="stNext">–</b><span id="stNextL">Prochaine course</span></div>
     <div><b id="stMine">–</b><span>Où je suis partant</span></div>
   </div>
-  <div class="me">Connecté : <b id="meName">–</b> <button type="button" class="link" id="logoutBtn">Changer de profil</button><span data-install hidden> · <button type="button" class="link">Installer l'appli</button></span></div>
 </div></section>
 
 <main class="wrap">
@@ -121,7 +159,7 @@
     <div class="eyebrow" id="formEyebrow">Nouvelle course</div>
     <h2 class="disp" id="formTitle">Ajouter une course</h2>
     <div class="form">
-      <div class="full"><div class="sec-t">Pôle</div><div class="seg" id="fDisc"><button type="button" data-v="velo">Vélo</button><button type="button" data-v="trail">Trail</button></div></div>
+      <div class="full" id="fDiscBox"><div class="sec-t">Pôle</div><div class="seg" id="fDisc"><button type="button" data-v="velo">Vélo</button><button type="button" data-v="trail">Trail</button></div></div>
       <label class="full">Nom de la course *<input id="fName" maxlength="80" placeholder="Ex. Grand Prix de Plouzané"></label>
       <label>Date *<input type="date" id="fDate"></label>
       <label>Lieu<input id="fPlace" maxlength="80" placeholder="Ville (29)"></label>
@@ -134,6 +172,10 @@
           <label>Fin (si plusieurs jours)<input type="date" id="fEnd"></label>
           <label>Catégorie / format<input id="fCat" maxlength="80" placeholder="Open 2-3 · 95 km"></label>
           <label>Clôture des inscriptions<input type="date" id="fDeadline"></label>
+          <label>Distance (km)<input type="number" id="fKm" min="0.1" max="9999" step="0.1" inputmode="decimal" placeholder="95"></label>
+          <label>Dénivelé + (m)<input type="number" id="fDplus" min="0" max="99999" step="1" inputmode="numeric" placeholder="1200"></label>
+          <label>Organisateur<input id="fOrga" maxlength="80" placeholder="Club, comité…"></label>
+          <label>Site officiel<input id="fSite" maxlength="300" inputmode="url" placeholder="https://…"></label>
           <label class="check"><input type="checkbox" id="fTeam">Engagement en équipe</label>
           <label id="fTeamMinBox" hidden>Coureurs mini<input type="number" id="fTeamMin" min="1" max="30" placeholder="Ex. 4"></label>
           <label class="check full"><input type="checkbox" id="fStaff">Staff nécessaire</label>
@@ -168,6 +210,75 @@
   </div>
 </div>
 
+<!-- Fiche profil d'un membre (lecture, ou modification de son propre profil / admin) -->
+<div class="modal" id="profileModal" role="dialog" aria-modal="true" aria-label="Profil">
+  <div class="card">
+    <div id="profileBody"></div>
+    <div class="foot" id="profileFoot"></div>
+  </div>
+</div>
+
+<!-- Bandeaux : nouvelle version disponible / hors connexion -->
+<div class="bar" id="updateBar" hidden><span>Nouvelle version du calendrier disponible.</span><button type="button" class="btn primary" id="updateBtn">Mettre à jour</button></div>
+<div class="bar" id="netBar" role="status" hidden><span><b>Hors connexion · lecture seule.</b> <span id="netWhen"></span>Rien ne peut être modifié ; tout se met à jour tout seul au retour du réseau.</span></div>
+
+<!-- Centre de notifications, préférences, activation sur ce téléphone -->
+<div class="modal" id="notifModal" role="dialog" aria-modal="true" aria-labelledby="notifTitle">
+  <div class="card">
+    <div class="eyebrow">Centre de notifications</div>
+    <h2 class="disp" id="notifTitle">Notifications</h2>
+    <div class="links"><button type="button" class="btn" id="notifAllRead">Tout marquer comme lu</button></div>
+    <div class="list" id="notifList"></div>
+    <div class="sec-t admin-sec">Sur ce téléphone</div>
+    <p class="meta" id="pushState"></p>
+    <div class="links"><button type="button" class="btn primary" id="pushOn" hidden>Activer les notifications</button><button type="button" class="btn" id="pushOff" hidden>Désactiver sur ce téléphone</button></div>
+    <div class="sec-t admin-sec">Ce que je reçois</div>
+    <div class="checks" id="notifPrefs"></div>
+    <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
+  </div>
+</div>
+
+<!-- L'équipe : tous les membres actifs -->
+<div class="modal" id="teamModal" role="dialog" aria-modal="true" aria-labelledby="teamTitle">
+  <div class="card">
+    <div class="eyebrow">Membres actifs</div>
+    <h2 class="disp" id="teamTitle">L'équipe</h2>
+    <div class="team" id="teamList"></div>
+    <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
+  </div>
+</div>
+
+<!-- Administration : invitations, demandes, comptes (bouton visible pour les admins ; la base vérifie de son côté) -->
+<div class="modal" id="adminModal" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+  <div class="card">
+    <div class="eyebrow">Administration</div>
+    <h2 class="disp" id="adminTitle">Membres</h2>
+    <form class="form" id="inviteForm" novalidate>
+      <div class="full sec-t">Inviter un membre</div>
+      <label>Prénom *<input id="iFirst" maxlength="40"></label>
+      <label>Nom<input id="iLast" maxlength="60"></label>
+      <label class="full">Adresse e-mail *<input id="iEmail" type="email" inputmode="email" maxlength="200"></label>
+      <div class="full"><div class="sec-t">Calendrier(s) *</div><div class="pole-pick"><label class="pill-check"><input type="checkbox" id="iPole_velo">Vélo</label><label class="pill-check"><input type="checkbox" id="iPole_trail">Trail</label></div></div>
+      <div class="err full" id="iErr" role="alert"></div>
+      <div class="full"><button class="btn primary" type="submit" id="iBtn">Envoyer l'invitation</button></div>
+    </form>
+    <form class="form" id="infoForm" novalidate>
+      <div class="full sec-t admin-sec">Message à l'équipe</div>
+      <label class="full">Titre *<input id="infoTitle" maxlength="120" placeholder="Assemblée générale"></label>
+      <label class="full">Message *<textarea id="infoMsg" maxlength="500" placeholder="Rendez-vous samedi 10 h au local."></textarea><small class="hint">Envoyé à tous les membres actifs qui reçoivent les « Informations de l'association ».</small></label>
+      <div class="full"><button class="btn primary" type="submit" id="infoBtn">Envoyer à l'équipe</button></div>
+    </form>
+    <div class="sec-t admin-sec">Demandes d'inscription</div>
+    <div class="list" id="reqList"></div>
+    <div class="sec-t admin-sec">Comptes</div>
+    <div class="list" id="memberList"></div>
+    <div class="sec-t admin-sec">Reprise de l'ancien calendrier</div>
+    <p class="meta">Recopie les courses et les réponses de l'ancien calendrier (code team). L'ancien calendrier n'est pas modifié. À faire une fois, après avoir invité les membres.</p>
+    <div id="migBox"><button type="button" class="btn" id="migPlan">Préparer la reprise</button></div>
+    <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
+  </div>
+</div>
+
 <!-- Installation sur iPhone / iPad / Safari Mac (pas de bouton automatique chez Apple) -->
 <div class="modal" id="installModal" role="dialog" aria-modal="true" aria-labelledby="installTitle">
   <div class="card">
@@ -185,7 +296,7 @@
           Une liste s'ouvre. Fais-la glisser vers le haut avec le doigt jusqu'à voir cette ligne.</li>
         <li><b>Touche « Ajouter »</b>
           <span class="ios-look">À l'écran : <span class="ios-ui add">Ajouter</span></span>
-          C'est écrit en bleu, en haut à droite.</li>
+          C'est écrit en bleu, en haut à droite.<br><small>Si l'iPhone te demande <b>« Ouvrir comme app web »</b>, laisse sur <b>oui</b>, puis touche <b>Ajouter</b>.</small></li>
       </ol>
       <p class="howto-done"><img src="/logos/app/apple-touch-icon-v2.png" alt="" width="44" height="44"><span><b>C'est fini !</b> L'icône SMAL &amp; CO est sur ton écran d'accueil, à côté de tes autres applis. Touche-la pour ouvrir le calendrier.</span></p>
       <p class="meta"><b>Pas de barre Safari en bas ?</b> Tu as sûrement ouvert le lien depuis WhatsApp ou Instagram : touche <b>«&nbsp;···&nbsp;»</b> ou <b>Partager</b>, puis <b>« Ouvrir dans Safari »</b>, et recommence. Apple ne laisse pas un site s'installer tout seul : seul le bouton Partager de Safari peut le faire.</p>

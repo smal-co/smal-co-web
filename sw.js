@@ -3,13 +3,17 @@
   - Pages, CSS et JS : toujours la version du réseau d'abord (le cache ne sert que hors connexion).
   - Polices, logos, icônes et photos des cartes du calendrier : servis depuis le cache, mis à jour en fond.
   - /api/ et /stats : jamais touchés (données toujours fraîches, rien de privé en cache).
+  - Données des membres : jamais en cache (toujours relues dans Supabase).
+  - Mise à jour : la nouvelle version s'installe d'elle-même ; l'appli ouverte affiche
+    « Mettre à jour » (aucune réinstallation, la session est conservée).
   Après une modification de la liste ci-dessous, change le numéro de CACHE.
 */
-const CACHE = 'smal-v2';
+const CACHE = 'smal-v3';
 const PRECACHE = [
   '/calendrier',
   '/assets/calendrier.css',
   '/assets/calendrier.js',
+  '/assets/vendor/supabase-2.120.0.js',
   '/site.webmanifest',
   '/fonts/inter-variable.woff2',
   '/logos/smal-co-blanc.png',
@@ -45,6 +49,28 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(cacheThenUpdate(e, r));
   }
   // Tout le reste (photos des autres pages, vidéos…) : comportement normal du navigateur.
+});
+
+// Notifications push (envoyées par /api/push) : affichage, puis ouverture de la course au toucher.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'SMAL & CO', {
+    body: d.body || '', tag: d.tag, icon: '/logos/app/icon-192-v2.png', badge: '/logos/app/icon-192-v2.png',
+    data: { url: d.url || '/calendrier' },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || '/calendrier', location.origin);
+  if (url.origin !== location.origin) return;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const win = list.find((c) => new URL(c.url).pathname.startsWith('/calendrier'));
+    if (!win) return self.clients.openWindow(url.href);
+    win.postMessage({ open: url.hash }); // l'appli déjà ouverte affiche la course
+    return win.focus();
+  }));
 });
 
 function keep(r, res) {

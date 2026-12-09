@@ -1,14 +1,16 @@
 /* =====================================================================
    SMAL & CO · Calendrier des courses (page calendrier.html)
    ---------------------------------------------------------------------
-   Rôle : afficher le calendrier partagé et envoyer les actions des
-   coureurs à l'API /api/calendrier (fonction Cloudflare + base D1).
+   Rôle : afficher le calendrier partagé et enregistrer les actions des
+   membres dans la base Supabase (comptes individuels). Les règles de
+   sécurité sont appliquées par la base elle-même (RLS) : ce fichier
+   ne fait que l'affichage.
 
    Organisation du fichier :
      1. Outils (dates, création d'éléments HTML sans innerHTML)
-     2. Mémoire du téléphone (code team + prénom choisi)
-     3. Appels à l'API
-     4. Écran de connexion
+     2. Connexion à Supabase
+     3. Lecture / écriture des données (mêmes formes qu'avant pour l'affichage)
+     4. Écran de connexion, mot de passe, demande d'invitation
      5. Calculs sur les données (partants, badges…)
      6. Affichage : en-tête, grille du mois, liste, fiche course
      7. Formulaire course, corbeille, message du lundi
@@ -24,13 +26,13 @@
   /* -------------------------------------------------------------------
      1. OUTILS
      ----------------------------------------------------------------- */
-  var API = '/api/calendrier';
-  var STORE = 'smal-calendrier-v1';
+  var OLD_STORE = 'smal-calendrier-v1'; // ancien stockage (code team) : effacé au démarrage
   var MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   var DOW = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
   var COLOR = { velo: 'var(--velo)', trail: 'var(--trail)' };
   var STATUTS = [['partant', 'Partant'], ['inscrit', 'Inscrit'], ['peut-etre', 'Peut-être'], ['pas-dispo', 'Pas dispo']];
   var LABEL = {}; STATUTS.forEach(function (s) { LABEL[s[0]] = s[1]; });
+  var ICON = { partant: '✓', inscrit: '★', 'peut-etre': '?', 'pas-dispo': '✕' };
 
   function $(sel) { return document.querySelector(sel); }
 
@@ -71,29 +73,127 @@
   function notice(msg) { var n = $('#notice'); n.textContent = msg || ''; n.classList.toggle('on', !!msg); }
 
   /* -------------------------------------------------------------------
-     2. MÉMOIRE DU TÉLÉPHONE
-     On garde le code team, le pôle et le prénom choisi dans le
-     navigateur (localStorage). Aucun cookie, rien d'autre.
+     2. CONNEXION À SUPABASE
+     Adresse et clé PUBLIQUE lues sur /api/config (projet de test sur les
+     aperçus, vrai projet en production). La session (jeton) est gardée
+     par la bibliothèque Supabase dans le navigateur ; aucun cookie.
      ----------------------------------------------------------------- */
-  var session = null;
-  try { session = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { session = null; }
-  function saveSession(s) { session = s; try { localStorage.setItem(STORE, JSON.stringify(s)); } catch (e) {} }
-  function clearSession() { session = null; try { localStorage.removeItem(STORE); } catch (e) {} }
+  var sb = null;
+  var session = null; // { membre: id du compte, prenom, pole } une fois connecté et actif
+  try { localStorage.removeItem(OLD_STORE); } catch (e) {}
+  function err(msg, status) { var e = new Error(msg); e.status = status; return e; }
+  // Erreur de la base -> message lisible + code (401 session, 403 refusé, 409 conflit).
+  function chk(r) {
+    if (!r.error) return r.data;
+    var e = r.error, c = String(e.code || '');
+    console.error(e);
+    if (/fetch|network/i.test(e.message || '')) throw err('Pas de connexion. Vérifie ton réseau.', 0);
+    if (c === 'PGRST301' || c === 'PGRST303' || /JWT/i.test(e.message || '')) throw err('Session expirée : reconnecte-toi.', 401);
+    if (c === '42501') throw err(e.message && /administrateur|créateur/.test(e.message) ? e.message : 'Action non autorisée.', 403);
+    if (c === '23505') throw err('Cet élément existe déjà.', 409);
+    if (c === '23514' || c === '22P02' || c === '22007') throw err('Donnée refusée : vérifie les dates, les liens (https://) et la longueur des textes.', 400);
+    throw err('Erreur serveur, réessaie dans un instant.', 500);
+  }
 
   /* -------------------------------------------------------------------
-     3. APPELS À L'API
-     Toutes les actions passent par api('nom', {paramètres}).
+     3. DONNÉES
+     api('list' | 'saveCourse' | 'deleteCourse' | 'restoreCourse' | 'respond')
+     renvoie les mêmes formes qu'avant : l'affichage ne change pas.
      ----------------------------------------------------------------- */
-  function api(action, params, codeOverride) {
-    var body = { action: action, code: codeOverride || (session && session.code), membre: session && session.membre, ...(params || {}) };
-    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' })
-      .then(function (r) {
-        return r.json().catch(function () { return { ok: false, error: 'Réponse illisible du serveur.' }; }).then(function (d) {
-          if (d.ok) return d;
-          var err = new Error(d.error || 'Erreur inconnue.'); err.status = r.status; throw err;
-        });
-      }, function () { throw new Error('Pas de connexion. Vérifie ton réseau.'); });
+  function normalize(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, ''); }
+  function fromRow(e, name, reps) {
+    return {
+      id: e.id, legacy_id: e.legacy_id, pole: e.pole, nom: e.title, date_debut: e.event_date, date_fin: e.end_date,
+      lieu: e.location, heure_depart: e.start_time ? e.start_time.slice(0, 5) : null, categorie: e.category,
+      cloture_inscriptions: e.registration_deadline, lien_inscription: e.registration_url,
+      engagement_equipe: e.team_entry, min_coureurs: e.min_riders || 0, staff_requis: e.staff_needed, roles_staff: e.staff_roles,
+      infos: e.description, distance_km: e.distance_km, denivele_m: e.elevation_gain_m, organisateur: e.organizer, site_web: e.website_url,
+      created_by: e.created_by, cree_par: name[e.created_by] || e.legacy_creator,
+      modifie_par: name[e.updated_by], modifie_le: e.updated_at, reponses: reps
+    };
   }
+  function toRow(c) {
+    return {
+      pole: c.pole, title: c.nom, event_date: c.date_debut, end_date: c.date_fin || null, start_time: c.heure_depart || null,
+      location: c.lieu || null, category: c.categorie || null, registration_deadline: c.cloture_inscriptions || null,
+      registration_url: c.lien_inscription || null, team_entry: !!c.engagement_equipe,
+      min_riders: c.engagement_equipe ? Math.max(1, Math.min(30, c.min_coureurs || 1)) : null,
+      staff_needed: !!c.staff_requis, staff_roles: c.staff_requis ? (c.roles_staff || null) : null, description: c.infos || null,
+      distance_km: c.distance_km || null, elevation_gain_m: c.denivele_m === '' || c.denivele_m == null ? null : c.denivele_m,
+      organizer: c.organisateur || null, website_url: c.site_web || null
+    };
+  }
+  var ACTIONS = {
+    list: function () {
+      return Promise.all([
+        sb.from('events').select('*').order('event_date'),
+        sb.from('event_participants').select('*'),
+        sb.from('profiles').select('id, first_name, last_name, avatar_url, primary_discipline, secondary_disciplines, bio, location, joined_on, account_status, notification_prefs')
+      ]).then(function (r) {
+        var events = chk(r[0]), parts = chk(r[1]), profiles = chk(r[2]);
+        var name = {}; profiles.forEach(function (p) { name[p.id] = p.first_name; });
+        var by = {};
+        parts.forEach(function (x) {
+          (by[x.event_id] = by[x.event_id] || []).push({
+            course_id: x.event_id, membre_id: x.user_id, prenom: name[x.user_id] || '?', statut: x.status,
+            dispo_staff: x.staff_available, covoit: x.carpool, covoit_places: x.carpool_seats, covoit_ville: x.carpool_city
+          });
+        });
+        var limit = Date.now() - 30 * 864e5, courses = [], corbeille = [];
+        events.forEach(function (e) {
+          if (!e.deleted_at) courses.push(fromRow(e, name, by[e.id] || []));
+          // shortcut: la corbeille n'affiche que 30 jours ; la purge définitive en base viendra avec les tâches planifiées.
+          else if (Date.parse(e.deleted_at) > limit) corbeille.push({ id: e.id, nom: e.title, date_debut: e.event_date, supprime_par: name[e.deleted_by] || '?', supprime_le: e.deleted_at, created_by: e.created_by });
+        });
+        return {
+          courses: courses, corbeille: corbeille, moi: session.membre, profiles: profiles,
+          membres: profiles.filter(function (p) { return p.account_status === 'active'; }).map(function (p) { return { id: p.id, prenom: p.first_name }; })
+        };
+      });
+    },
+    saveCourse: function (p) {
+      var c = p.course, row = toRow(c);
+      var saved = function (e) { return { course: { id: e.id, date_debut: e.event_date, pole: e.pole } }; };
+      if (!c.id) {
+        // Garde-fou doublon : même nom (sans accents ni espaces) à la même date.
+        var dup = p.forcer ? Promise.resolve([]) : sb.from('events').select('title').eq('event_date', row.event_date).is('deleted_at', null).then(chk);
+        return dup.then(function (list) {
+          var d = list.find(function (x) { return normalize(x.title) === normalize(row.title); });
+          if (d) throw err('Cette course existe déjà à cette date (' + d.title + ').', 409);
+          return sb.from('events').insert(row).select('id, event_date, pole').single().then(chk);
+        }).then(saved);
+      }
+      // Contrôle de version : refusé si quelqu'un a modifié la course depuis son ouverture.
+      var q = sb.from('events').update(row).eq('id', c.id);
+      if (p.version) q = q.eq('updated_at', p.version);
+      return q.select('id, event_date, pole').then(chk).then(function (rows) {
+        if (!rows.length) throw err('Modification refusée : la course vient d\'être modifiée par quelqu\'un d\'autre (recharge), ou seuls son créateur et les admins peuvent la modifier.', 403);
+        return saved(rows[0]);
+      });
+    },
+    deleteCourse: function (p) {
+      return sb.from('events').update({ deleted_at: new Date().toISOString() }).eq('id', p.id).is('deleted_at', null).select('id').then(chk)
+        .then(function (rows) { if (!rows.length) throw err('Seuls le créateur de la course et les admins peuvent la supprimer.', 403); return { id: p.id }; });
+    },
+    restoreCourse: function (p) {
+      return sb.from('events').update({ deleted_at: null }).eq('id', p.id).select('id').then(chk)
+        .then(function (rows) { if (!rows.length) throw err('Seuls le créateur de la course et les admins peuvent la restaurer.', 403); return { id: p.id }; });
+    },
+    respond: function (p) {
+      var r = p.reponse, cv = r.statut === 'pas-dispo' ? '' : (r.covoit || '');
+      return sb.from('event_participants').upsert({
+        event_id: p.course_id, user_id: session.membre, status: r.statut, staff_available: !!r.dispo_staff, carpool: cv,
+        carpool_seats: cv === 'propose' ? Math.max(1, Math.min(8, Number(r.covoit_places) || 1)) : 0,
+        carpool_city: cv ? (String(r.covoit_ville || '').trim().slice(0, 40) || null) : null
+      }, { onConflict: 'event_id,user_id' }).then(chk);
+    }
+  };
+  function api(action, params) {
+    if (!navigator.onLine) return Promise.reject(err('Hors connexion : lecture seule. Réessaie au retour du réseau.'));
+    if (!sb || !session) return Promise.reject(err('Connexion requise.', 401));
+    return ACTIONS[action](params || {});
+  }
+  function canEdit(c) { return st.admin || (c.created_by && c.created_by === st.moi); }
 
   /* -------------------------------------------------------------------
      ÉTAT DE LA PAGE
@@ -101,20 +201,22 @@
   var st = {
     disc: 'velo',                                   // onglet : velo, trail ou all
     month: new Date(today().getFullYear(), today().getMonth(), 1),
-    courses: [], corbeille: [], membres: [], moi: null,
+    courses: [], corbeille: [], membres: [], profiles: [], moi: null, admin: false,
     ready: false, open: null, edit: null, covoitDraft: null
   };
 
   /* -------------------------------------------------------------------
      4. ÉCRAN DE CONNEXION
      ----------------------------------------------------------------- */
-  var pendingCode = null;
   var gateView = null; // carte choisie : velo, trail ou all (vue ouverte après connexion)
-  function showGate() {
+  function showPanel(name) {
+    document.querySelectorAll('#gatePanel [data-panel]').forEach(function (el) { el.hidden = el.dataset.panel !== name; });
+    document.querySelectorAll('#gatePanel .err').forEach(function (el) { el.textContent = ''; });
+  }
+  function showGate(panel) {
     $('#app').hidden = true; $('#gate').hidden = false;
-    $('#codeForm').hidden = false; $('#pickBox').hidden = true;
-    $('#codeErr').textContent = ''; $('#codeInput').value = '';
-    pickView(null);
+    showPanel(panel || 'login');
+    if (panel) pickView(gateView || 'all'); else pickView(null);
   }
   // Étape 1 : choix d'une carte. Les deux autres s'effacent, puis la carte et le code se centrent.
   var focusT = null;
@@ -129,54 +231,154 @@
     focusT = setTimeout(function () {
       g.classList.remove('leaving'); g.classList.add('focus'); $('#gatePanel').hidden = false;
       window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
-      if (!$('#codeForm').hidden) $('#codeInput').focus({ preventScroll: true });
+      if (!$('#loginForm').hidden) $('#loginEmail').focus({ preventScroll: true });
     }, calm ? 0 : 280);
   }
   $('#poles').addEventListener('click', function (e) { var b = e.target.closest('.pole'); if (b) pickView(b.dataset.v); });
   function showApp() { $('#gate').hidden = true; $('#app').hidden = false; }
 
-  $('#codeForm').addEventListener('submit', function (e) {
+  // Connexion, puis profil : seul un compte « actif » entre dans le calendrier.
+  function busy(btn, on) { $(btn).disabled = on; }
+  $('#loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    var code = $('#codeInput').value.trim();
-    if (!code) { $('#codeErr').textContent = 'Tape le code team.'; return; }
-    $('#codeBtn').disabled = true; $('#codeErr').textContent = '';
-    api('init', {}, code).then(function (d) {
-      pendingCode = { code: code, pole: d.pole };
-      document.body.dataset.disc = d.pole;
-      fill($('#pickList'), d.membres.map(function (m) {
-        return h('button', { type: 'button', onclick: function () { choose(m); } }, m.prenom);
-      }));
-      $('#codeForm').hidden = true; $('#pickBox').hidden = false;
-    }).catch(function (err) { $('#codeErr').textContent = err.message; })
-      .then(function () { $('#codeBtn').disabled = false; });
+    var email = $('#loginEmail').value.trim(), pass = $('#loginPass').value;
+    if (!email || !pass) { $('#loginErr').textContent = 'Indique ton adresse e-mail et ton mot de passe.'; return; }
+    if (!sb) { $('#loginErr').textContent = 'Service indisponible, recharge la page.'; return; }
+    busy('#loginBtn', true); $('#loginErr').textContent = '';
+    sb.auth.signInWithPassword({ email: email, password: pass }).then(function (r) {
+      if (r.error) {
+        var m = r.error.message || '';
+        throw err(/invalid login/i.test(m) ? 'Adresse ou mot de passe incorrect.'
+          : /not confirmed/i.test(m) ? 'Adresse pas encore confirmée : ouvre d\'abord l\'e-mail d\'invitation.'
+          : r.error.status === 429 ? 'Trop d\'essais : réessaie dans quelques minutes.'
+          : /fetch|network/i.test(m) ? 'Pas de connexion. Vérifie ton réseau.' : 'Connexion impossible, réessaie.');
+      }
+      $('#loginPass').value = '';
+      return afterLogin();
+    }).catch(function (e2) { $('#loginErr').textContent = e2.message; })
+      .then(function () { busy('#loginBtn', false); });
   });
-  function choose(m) {
-    saveSession({ code: pendingCode.code, pole: pendingCode.pole, membre: m.id, prenom: m.prenom });
-    // Vue = carte choisie (« Les deux » ouvre Tout), sinon le pôle du code.
-    var v = gateView || pendingCode.pole; pendingCode = null;
-    history.replaceState(null, '', '#' + v);
-    showApp(); applyHash(); load();
+  $('#forgotForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = $('#forgotEmail').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('#forgotErr').textContent = 'Adresse e-mail invalide.'; return; }
+    busy('#forgotBtn', true);
+    sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/calendrier' }).then(function (r) {
+      if (r.error && r.error.status === 429) throw err('Trop de demandes : réessaie dans quelques minutes.');
+      // Même message que le compte existe ou non (on ne révèle pas qui est inscrit).
+      showPanel('login'); toast('Si un compte existe, un e-mail vient de partir');
+    }).catch(function (e2) { $('#forgotErr').textContent = e2.message; })
+      .then(function () { busy('#forgotBtn', false); });
+  });
+  // Après le lien d'invitation ou de mot de passe oublié : choisir son mot de passe.
+  $('#passForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pass = $('#newPass').value;
+    if (pass.length < 8) { $('#passErr').textContent = '8 caractères minimum.'; return; }
+    busy('#passBtn', true);
+    sb.auth.updateUser({ password: pass }).then(function (r) {
+      if (r.error) throw err(/should be different/i.test(r.error.message || '') ? 'Choisis un mot de passe différent de l\'ancien.' : /weak|short|least/i.test(r.error.message || '') ? 'Mot de passe trop faible : allonge-le.' : 'Enregistrement impossible : le lien a peut-être expiré, redemande-le.');
+      $('#newPass').value = ''; toast('Mot de passe enregistré');
+      if (location.hash) history.replaceState(null, '', location.pathname);
+      return afterLogin();
+    }).catch(function (e2) { $('#passErr').textContent = e2.message; })
+      .then(function () { busy('#passBtn', false); });
+  });
+  $('#requestForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var g = function (id) { return $(id).value.trim(); };
+    var d = { first_name: g('#rFirst'), last_name: g('#rLast'), email: g('#rEmail'), message: g('#rMsg'), website: g('#rWebsite') };
+    if (!d.first_name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) { $('#requestErr').textContent = 'Prénom et adresse e-mail valides obligatoires.'; return; }
+    busy('#requestBtn', true);
+    fetch('/api/inscription', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
+      .then(function (r) { return r.json(); }, function () { throw err('Pas de connexion. Vérifie ton réseau.'); })
+      .then(function (res) {
+        if (!res.ok) throw err(res.error || 'Demande impossible.');
+        ['#rFirst', '#rLast', '#rEmail', '#rMsg'].forEach(function (id) { $(id).value = ''; });
+        showPanel('login'); toast('Demande envoyée au bureau');
+      }).catch(function (e2) { $('#requestErr').textContent = e2.message; })
+      .then(function () { busy('#requestBtn', false); });
+  });
+  $('#gatePanel').addEventListener('click', function (e) { var b = e.target.closest('[data-show]'); if (b) showPanel(b.dataset.show); });
+
+  function afterLogin() {
+    return sb.auth.getUser().then(function (r) {
+      var u = r.data && r.data.user;
+      if (!u) throw err('Session expirée : reconnecte-toi.', 401);
+      return Promise.all([sb.from('profiles').select('first_name, account_status, primary_discipline, poles').eq('id', u.id).single(), sb.rpc('is_admin')])
+        .then(function (res) {
+          var p = chk(res[0]);
+          if (p.account_status !== 'active') {
+            $('#statusMsg').textContent = p.account_status === 'suspended'
+              ? 'Ton compte est suspendu. Contacte le bureau de l\'association.'
+              : 'Ton compte attend la validation d\'un administrateur. Tu recevras l\'accès très vite.';
+            showGate('status'); return;
+          }
+          st.admin = chk(res[1]) === true; st.moi = u.id;
+          // Calendriers autorisés : ceux du compte (les deux pour un admin). La base applique la même règle.
+          var poles = st.admin ? ['velo', 'trail'] : ['velo', 'trail'].filter(function (x) { return (p.poles || []).indexOf(x) >= 0; });
+          if (!poles.length) {
+            $('#statusMsg').textContent = 'Ton compte n\'est rattaché à aucun calendrier (Vélo ou Trail) pour l\'instant. Demande à un administrateur de l\'ouvrir.';
+            showGate('status'); return;
+          }
+          var pole = gateView && poles.indexOf(gateView) >= 0 ? gateView
+            : poles.indexOf(p.primary_discipline === 'trail' || p.primary_discipline === 'course' ? 'trail' : 'velo') >= 0
+              ? (p.primary_discipline === 'trail' || p.primary_discipline === 'course' ? 'trail' : 'velo') : poles[0];
+          session = { membre: u.id, prenom: p.first_name, pole: pole, poles: poles };
+          $('#adminBtn').hidden = !st.admin;
+          if (gateView) history.replaceState(null, '', '#' + (poles.length > 1 || gateView === pole ? gateView : pole));
+          showApp(); applyHash(); listen();
+          return load().then(applyHash);
+        });
+    });
   }
-  $('#pickBack').addEventListener('click', showGate);
+  function logout() {
+    // D'abord désabonner ce téléphone (tant que la session est valide), puis se déconnecter.
+    return pushOff().catch(function () {}).then(function () {
+      notifs = []; badge(); localStorage.removeItem(OFFLINE);
+      session = null; st.ready = false; st.courses = []; st.admin = false;
+      if (channel) { sb.removeChannel(channel); channel = null; }
+      return sb.auth.signOut().catch(function () {});
+    }).then(function () { showGate(); });
+  }
+  $('#statusOut').addEventListener('click', logout);
+
+  // Temps réel : une course ou une réponse change ailleurs -> on recharge (regroupé).
+  var channel = null, rtTimer = null;
+  function listen() {
+    if (channel) return;
+    var soon = function () {
+      clearTimeout(rtTimer);
+      rtTimer = setTimeout(function () { if (!document.querySelector('.modal.on') && !st.covoitDraft) load(); }, 400);
+    };
+    channel = sb.channel('calendrier')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, soon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'event_participants' }, soon)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_user_id=eq.' + session.membre },
+        function (p) { toast('🔔 ' + p.new.title); loadNotifs(); })
+      .subscribe();
+    loadNotifs();
+  }
+
   // Retour aux 3 cartes (efface aussi #velo/#trail/#all de l'adresse)
   $('#gateBack').addEventListener('click', function () {
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     showGate(); $('#poles .pole').focus();
   });
-  $('#logoutBtn').addEventListener('click', function () { clearSession(); showGate(); });
+  $('#logoutBtn').addEventListener('click', logout);
 
   /* -------------------------------------------------------------------
      CHARGEMENT DES DONNÉES (un seul appel pour tout l'écran)
      ----------------------------------------------------------------- */
   var loading = null;
   function load() {
-    if (!session) return Promise.resolve();
+    if (!session || !navigator.onLine) return Promise.resolve(); // hors ligne : on garde l'affichage
     if (loading) return loading;
     loading = api('list').then(function (d) {
-      st.courses = d.courses; st.corbeille = d.corbeille; st.membres = d.membres; st.moi = d.moi;
-      st.ready = true; notice(''); render();
+      st.courses = d.courses; st.corbeille = d.corbeille; st.membres = d.membres; st.moi = d.moi; st.profiles = d.profiles;
+      st.ready = true; notice(''); render(); saveOffline(d);
     }).catch(function (err) {
-      if (err.status === 401 || err.status === 403) { clearSession(); showGate(); $('#codeErr').textContent = err.message; return; }
+      if (err.status === 401) { logout().then(function () { pickView(gateView || 'all'); $('#loginErr').textContent = err.message; }); return; }
       notice(err.message);
     }).then(function () { loading = null; });
     return loading;
@@ -190,7 +392,7 @@
       .sort(function (a, b) { return a.date_debut.localeCompare(b.date_debut); });
   }
   function upcoming() { var t = iso(today()); return visible().filter(function (c) { return (c.date_fin || c.date_debut) >= t; }); }
-  function course(id) { return st.courses.find(function (c) { return c.id === id; }); }
+  function course(id) { return st.courses.find(function (c) { return c.id === id || c.legacy_id === id; }); }
   function mine(c) { return c.reponses.find(function (r) { return r.membre_id === st.moi; }); }
   function going(c) { return c.reponses.filter(function (r) { return r.statut === 'partant' || r.statut === 'inscrit'; }); }
   function iGo(c) { var m = mine(c); return !!m && (m.statut === 'partant' || m.statut === 'inscrit'); }
@@ -217,7 +419,11 @@
     $('#stNext').textContent = n ? (daysTo(n.date_debut) <= 0 ? 'Auj.' : 'J-' + daysTo(n.date_debut)) : '–';
     $('#stNextL').textContent = n ? n.nom : 'Prochaine course';
     $('#stMine').textContent = st.ready ? up.filter(iGo).length : '–';
-    $('#meName').textContent = session ? session.prenom : '–';
+    $('#meName').textContent = session ? session.prenom : '–'; $('#meProfile').dataset.profile = st.moi || '';
+    var both = !session || !session.poles || session.poles.length > 1;
+    document.body.dataset.poles = both ? 'both' : session.poles[0]; // un seul pôle : onglets et choix du pôle masqués
+    $('#meBtn').hidden = !session;
+    if (session) fill($('#meAv'), avatar(profile(st.moi) || { first_name: session.prenom }, 'hd'));
     $('#trashBtn').textContent = 'Corbeille' + (st.corbeille.length ? ' (' + st.corbeille.length + ')' : '');
   }
 
@@ -296,7 +502,7 @@
     var by = function (s) { return c.reponses.filter(function (r) { return r.statut === s; }); };
     var ppl = function (list, extra) {
       return list.length
-        ? h('div', { class: 'ppl' }, list.map(function (r) { return h('span', { class: 'p' + (r.membre_id === st.moi ? ' me' : '') }, r.prenom + (extra ? extra(r) : '')); }))
+        ? h('div', { class: 'ppl' }, list.map(function (r) { return h('button', { type: 'button', class: 'p' + (r.membre_id === st.moi ? ' me' : ''), 'data-profile': r.membre_id }, avatar(profile(r.membre_id) || { first_name: r.prenom }, 'sm'), r.prenom + (extra ? extra(r) : '')); }))
         : h('div', { class: 'none' }, 'Personne pour l\'instant');
     };
     var cv = st.covoitDraft || { covoit: m.covoit || '', places: m.covoit_places || 3, ville: m.covoit_ville || '' };
@@ -316,12 +522,15 @@
           h('div', null, h('span', null, 'Catégorie'), h('b', null, c.categorie || '—')),
           h('div', null, h('span', null, 'Inscriptions'), h('b', null, c.cloture_inscriptions ? 'Clôture ' + fmt(c.cloture_inscriptions) : '—')),
           h('div', null, h('span', null, 'Partants'), h('b', null, going(c).length + (c.engagement_equipe && c.min_coureurs ? ' / ' + c.min_coureurs + ' mini' : ''))),
+          c.distance_km || c.denivele_m != null || c.organisateur ? h('div', { class: 'full' }, h('span', null, 'Parcours'), h('b', null,
+            [c.distance_km && String(c.distance_km).replace('.', ',') + ' km', c.denivele_m != null && c.denivele_m + ' m D+', c.organisateur && 'Organisé par ' + c.organisateur].filter(Boolean).join(' · '))) : null,
           h('div', { class: 'full' }, h('span', null, 'Besoins'), h('b', null, [c.engagement_equipe ? 'Engagement en équipe' : 'Individuel', c.staff_requis ? 'Staff : ' + (c.roles_staff || 'oui') : 'Pas de staff requis'].join(' · ')))),
 
         // Ma réponse
         h('div', null, h('div', { class: 'sec-t' }, 'Ma réponse'),
-          h('div', { class: 'rsvp' }, STATUTS.map(function (s) {
-            return h('button', { type: 'button', 'data-st': s[0], 'aria-pressed': String(m.statut === s[0]) }, s[1]);
+          h('div', { class: 'rsvp', role: 'group', 'aria-label': 'Ma réponse' }, STATUTS.map(function (s) {
+            return h('button', { type: 'button', class: 'st-' + s[0], 'data-st': s[0], 'aria-pressed': String(m.statut === s[0]) },
+              h('span', { class: 'dot', 'aria-hidden': 'true' }, ICON[s[0]]), h('span', { class: 'lbl' }, s[1]));
           }))),
         h('div', { class: 'box' },
           h('div', null, h('b', { style: 'font-size:14px' }, 'Dispo en staff'), h('div', { class: 'meta' }, 'Voiture, ravito, assistance…')),
@@ -352,11 +561,12 @@
         c.infos ? h('div', null, h('div', { class: 'sec-t' }, 'Infos'), h('div', { class: 'notes' }, c.infos)) : null,
         h('div', { class: 'links' },
           url ? h('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'S\'inscrire ↗') : null,
+          safeUrl(c.site_web) ? h('a', { class: 'btn', href: safeUrl(c.site_web), target: '_blank', rel: 'noopener noreferrer' }, 'Site officiel ↗') : null,
           h('a', { class: 'btn', href: gcalUrl(c), target: '_blank', rel: 'noopener noreferrer' }, '+ Mon agenda'),
-          h('button', { type: 'button', class: 'btn', 'data-edit': true }, 'Modifier'),
+          canEdit(c) ? h('button', { type: 'button', class: 'btn', 'data-edit': true }, 'Modifier') : null,
           h('button', { type: 'button', class: 'btn', 'data-share': true }, 'Copier le lien')),
         h('div', { class: 'meta' }, 'Ajoutée par ' + (c.cree_par || '?') + (c.modifie_par && c.modifie_par !== c.cree_par ? ' · modifiée par ' + c.modifie_par : '')),
-        h('button', { type: 'button', class: 'danger', 'data-del': true }, 'Supprimer la course')));
+        canEdit(c) ? h('button', { type: 'button', class: 'danger', 'data-del': true }, 'Supprimer la course') : null));
     dr.classList.add('on'); $('#scrim').classList.add('on'); dr.setAttribute('aria-hidden', 'false');
   }
 
@@ -385,6 +595,7 @@
      ----------------------------------------------------------------- */
   var fDisc = 'velo';
   function setFormDisc(v) {
+    if (session && session.poles && session.poles.indexOf(v) < 0) v = session.pole;
     fDisc = v;
     document.querySelectorAll('#fDisc button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === v)); });
     $('#fCat').placeholder = v === 'velo' ? 'Open 2-3 · 95 km' : 'Trail 32 km · 1 200 D+';
@@ -398,10 +609,11 @@
     v('#fName', c && c.nom); v('#fDate', c && c.date_debut); v('#fEnd', c && c.date_fin); v('#fPlace', c && c.lieu);
     v('#fTime', c && c.heure_depart); v('#fCat', c && c.categorie); v('#fDeadline', c && c.cloture_inscriptions);
     v('#fUrl', c && c.lien_inscription); v('#fTeamMin', c && c.min_coureurs); v('#fStaffRoles', c && c.roles_staff); v('#fNotes', c && c.infos);
+    v('#fKm', c && c.distance_km); $('#fDplus').value = c && c.denivele_m != null ? c.denivele_m : ''; v('#fOrga', c && c.organisateur); v('#fSite', c && c.site_web);
     $('#fTeam').checked = !!(c && c.engagement_equipe); $('#fStaff').checked = !!(c && c.staff_requis);
     $('#fErr').textContent = ''; $('#fForce').hidden = true;
     // Détails facultatifs : ouverts seulement si la course en contient déjà.
-    $('#fMore').open = !!(c && (c.heure_depart || c.date_fin || c.categorie || c.cloture_inscriptions || c.engagement_equipe || c.staff_requis || c.infos));
+    $('#fMore').open = !!(c && (c.heure_depart || c.date_fin || c.categorie || c.cloture_inscriptions || c.engagement_equipe || c.staff_requis || c.infos || c.distance_km || c.denivele_m != null || c.organisateur || c.site_web));
     syncChecks();
     $('#formModal').classList.add('on'); setTimeout(function () { $('#fName').focus(); }, 50);
   }
@@ -411,7 +623,9 @@
       id: st.edit || undefined, pole: fDisc, nom: g('#fName'), date_debut: g('#fDate'), date_fin: g('#fEnd'), lieu: g('#fPlace'),
       heure_depart: g('#fTime'), categorie: g('#fCat'), cloture_inscriptions: g('#fDeadline'), lien_inscription: g('#fUrl'),
       engagement_equipe: $('#fTeam').checked, min_coureurs: Number(g('#fTeamMin')) || 0,
-      staff_requis: $('#fStaff').checked, roles_staff: g('#fStaffRoles'), infos: g('#fNotes')
+      staff_requis: $('#fStaff').checked, roles_staff: g('#fStaffRoles'), infos: g('#fNotes'),
+      distance_km: g('#fKm') === '' ? null : Number(g('#fKm')), denivele_m: g('#fDplus') === '' ? null : Number(g('#fDplus')),
+      organisateur: g('#fOrga'), site_web: g('#fSite')
     };
   }
   function saveForm(forcer) {
@@ -420,6 +634,9 @@
     if (!c.nom || !c.date_debut) { $('#fErr').textContent = 'Le nom et la date sont obligatoires.'; return; }
     if (c.date_fin && c.date_fin < c.date_debut) { $('#fErr').textContent = 'La date de fin est avant la date de début.'; return; }
     if (c.lien_inscription && !safeUrl(c.lien_inscription)) { $('#fErr').textContent = 'Le lien doit commencer par https://'; return; }
+    if (c.site_web && !safeUrl(c.site_web)) { $('#fErr').textContent = 'Le site officiel doit commencer par https://'; return; }
+    if (c.distance_km != null && !(c.distance_km > 0 && c.distance_km < 10000)) { $('#fErr').textContent = 'Distance invalide (en km, ex. 95 ou 12,5).'; return; }
+    if (c.denivele_m != null && !(Number.isInteger(c.denivele_m) && c.denivele_m >= 0 && c.denivele_m < 100000)) { $('#fErr').textContent = 'Dénivelé invalide (en mètres, nombre entier).'; return; }
     if (c.engagement_equipe && !c.min_coureurs) { $('#fErr').textContent = 'Indique le nombre minimum de coureurs pour l\'équipe.'; return; }
     var old = st.edit && course(st.edit);
     $('#fSave').disabled = true; $('#fErr').textContent = '';
@@ -449,7 +666,7 @@
     fill($('#trashList'), list.length ? list.map(function (t) {
       return h('div', { class: 'trow' },
         h('div', null, h('b', null, t.nom), h('div', { class: 'meta' }, fmt(t.date_debut, { day: 'numeric', month: 'long', year: 'numeric' }) + ' · supprimée par ' + t.supprime_par)),
-        h('button', { type: 'button', class: 'btn', onclick: function (e) { restore(t.id, e.currentTarget); } }, 'Restaurer'));
+        canEdit(t) ? h('button', { type: 'button', class: 'btn', onclick: function (e) { restore(t.id, e.currentTarget); } }, 'Restaurer') : null);
     }) : h('div', { class: 'empty' }, h('b', null, 'Corbeille vide'), 'Une course supprimée reste ici 30 jours, puis disparaît.'));
     $('#trashModal').classList.add('on');
   }
@@ -457,6 +674,403 @@
     btn.disabled = true;
     api('restoreCourse', { id: id }).then(function () { toast('Course restaurée'); return load(); }).then(openTrash)
       .catch(function (err) { toast(err.message); btn.disabled = false; });
+  }
+
+  /* -------------------------------------------------------------------
+     ADMINISTRATION : invitations, demandes d'inscription, comptes
+     Le bouton « Membres » n'apparaît qu'aux admins ; la base refuse de
+     toute façon ces actions à un simple membre (règles RLS).
+     ----------------------------------------------------------------- */
+  var ACCOUNT = { active: 'Actif', pending: 'En attente', suspended: 'Suspendu' };
+  function fullName(p) { return p.first_name + (p.last_name ? ' ' + p.last_name : ''); }
+  function adminDo(btn, query, ok) {
+    btn.disabled = true;
+    query.then(chk).then(function () { toast(ok); openAdmin(); }).catch(function (e) { toast(e.message); btn.disabled = false; });
+  }
+  function openAdmin() {
+    Promise.all([
+      sb.from('profiles').select('id, first_name, last_name, account_status, poles').order('first_name'),
+      sb.from('user_roles').select('user_id'),
+      sb.from('membership_requests').select('id, email, first_name, last_name, message').eq('status', 'pending').order('created_at')
+    ]).then(function (r) {
+      var profiles = chk(r[0]), admins = chk(r[1]).map(function (x) { return x.user_id; }), reqs = chk(r[2]);
+      fill($('#reqList'), reqs.length ? reqs.map(function (q) {
+        return h('div', { class: 'trow' },
+          h('div', null, h('b', null, fullName(q)), h('div', { class: 'meta' }, q.email + (q.message ? ' · ' + q.message : ''))),
+          h('div', { class: 'links' },
+            h('button', { type: 'button', class: 'btn primary', onclick: function () {
+              $('#iFirst').value = q.first_name; $('#iLast').value = q.last_name || ''; $('#iEmail').value = q.email;
+              $('#inviteForm').dataset.request = q.id; $('#iErr').textContent = 'Choisis son ou ses calendriers, puis « Envoyer l\'invitation ».';
+              $('#inviteForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } }, 'Inviter…'),
+            h('button', { type: 'button', class: 'btn', onclick: function (e) {
+              adminDo(e.currentTarget, sb.from('membership_requests').update({ status: 'rejected', reviewed_at: new Date().toISOString(), reviewed_by: st.moi }).eq('id', q.id), 'Demande refusée');
+            } }, 'Refuser')));
+      }) : h('div', { class: 'meta' }, 'Aucune demande en attente.'));
+      fill($('#memberList'), profiles.map(function (p) {
+        var isAdmin = admins.indexOf(p.id) >= 0, me = p.id === st.moi, on = p.account_status === 'active';
+        return h('div', { class: 'trow' },
+          h('div', null, h('button', { type: 'button', class: 'me-name', 'data-profile': p.id }, fullName(p)), h('div', { class: 'meta' }, ACCOUNT[p.account_status] + (isAdmin ? ' · Admin (voit tout)' : '') + (me ? ' · toi' : '')),
+            h('div', { class: 'pole-pick' }, [['velo', 'Vélo'], ['trail', 'Trail']].map(function (x) {
+              var box = h('input', { type: 'checkbox', checked: (p.poles || []).indexOf(x[0]) >= 0 });
+              box.addEventListener('change', function () {
+                var next = ['velo', 'trail'].filter(function (k) { return k === x[0] ? box.checked : (p.poles || []).indexOf(k) >= 0; });
+                sb.from('profiles').update({ poles: next }).eq('id', p.id).select('id').then(chk).then(function () {
+                  p.poles = next; toast(fullName(p) + ' : ' + (next.length ? next.map(function (k) { return k === 'velo' ? 'Vélo' : 'Trail'; }).join(' + ') : 'aucun calendrier'));
+                }).catch(function (e2) { box.checked = !box.checked; toast(e2.message); });
+              });
+              return h('label', { class: 'pill-check' }, box, x[1]);
+            }))),
+          me ? null : h('div', { class: 'links' }, // pas d'action sur soi-même (on ne peut pas se retirer le dernier rôle admin par erreur)
+            h('button', { type: 'button', class: 'btn', onclick: function (e) {
+              adminDo(e.currentTarget, sb.from('profiles').update({ account_status: on ? 'suspended' : 'active' }).eq('id', p.id), on ? 'Compte suspendu' : 'Compte activé');
+            } }, on ? 'Suspendre' : 'Activer'),
+            h('button', { type: 'button', class: 'btn', onclick: function (e) {
+              adminDo(e.currentTarget, isAdmin ? sb.from('user_roles').delete().eq('user_id', p.id) : sb.from('user_roles').insert({ user_id: p.id, granted_by: st.moi }), isAdmin ? 'Rôle admin retiré' : 'Nommé admin');
+            } }, isAdmin ? 'Retirer admin' : 'Nommer admin')));
+      }));
+      $('#adminModal').classList.add('on');
+    }).catch(function (e) { toast(e.message); });
+  }
+  // L'invitation passe par /api/admin (clé secrète côté serveur), avec le jeton de l'admin connecté.
+  function adminApi(action, d) {
+    return sb.auth.getSession().then(function (r) {
+      var s = r.data.session; if (!s) throw err('Session expirée : reconnecte-toi.', 401);
+      return fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token }, body: JSON.stringify(Object.assign({ action: action }, d)) })
+        .then(function (res) { return res.json(); }, function () { throw err('Pas de connexion. Vérifie ton réseau.'); });
+    }).then(function (res) { if (!res.ok) throw err(res.error || 'Opération impossible.'); return res; });
+  }
+  function invite(d, btn) {
+    btn.disabled = true;
+    return adminApi('invite', d).then(function () {
+      toast('Invitation envoyée à ' + d.email); openAdmin(); return true;
+    }).catch(function (e) { toast(e.message); return false; })
+      .then(function (ok) { btn.disabled = false; return ok; });
+  }
+  $('#inviteForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var d = { first_name: $('#iFirst').value.trim(), last_name: $('#iLast').value.trim(), email: $('#iEmail').value.trim(),
+      poles: ['velo', 'trail'].filter(function (x) { return $('#iPole_' + x).checked; }), request_id: $('#inviteForm').dataset.request || undefined };
+    if (!d.first_name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) { $('#iErr').textContent = 'Prénom et adresse e-mail valides obligatoires.'; return; }
+    if (!d.poles.length) { $('#iErr').textContent = 'Coche au moins un calendrier : Vélo et/ou Trail.'; return; }
+    $('#iErr').textContent = '';
+    invite(d, $('#iBtn')).then(function (ok) { if (ok) { ['#iFirst', '#iLast', '#iEmail'].forEach(function (id) { $(id).value = ''; }); delete $('#inviteForm').dataset.request; } });
+  });
+  $('#adminBtn').addEventListener('click', openAdmin);
+  // Menu du compte (avatar en haut à droite)
+  function menu(open) { $('#meMenu').hidden = !open; $('#meBtn').setAttribute('aria-expanded', String(open)); }
+  $('#meBtn').addEventListener('click', function (e) { e.stopPropagation(); menu($('#meMenu').hidden); });
+  document.addEventListener('click', function (e) { if (!$('#meMenu').hidden && (!e.target.closest('#meMenu') || e.target.closest('button'))) menu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu(false); });
+  $('#infoForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var t = $('#infoTitle').value.trim(), m = $('#infoMsg').value.trim();
+    if (!t || !m) { toast('Titre et message obligatoires.'); return; }
+    $('#infoBtn').disabled = true;
+    sb.rpc('send_info', { p_title: t, p_message: m }).then(chk).then(function () {
+      $('#infoTitle').value = ''; $('#infoMsg').value = ''; toast('Message envoyé à l\'équipe');
+    }).catch(function (e2) { toast(e2.message); }).then(function () { $('#infoBtn').disabled = false; });
+  });
+
+  // Reprise de l'ancien calendrier : 1. le serveur propose une association ancien prénom -> compte,
+  // 2. l'admin corrige, 3. le serveur recopie courses et réponses (relançable sans doublon).
+  $('#migPlan').addEventListener('click', function (e) {
+    var btn = e.currentTarget; btn.disabled = true;
+    adminApi('migrationPlan', {}).then(function (plan) {
+      var selects = plan.membres.map(function (m) {
+        var s = h('select', { 'data-mid': m.id, 'aria-label': 'Compte de ' + m.prenom }, h('option', { value: '' }, '— ne pas reprendre —'),
+          plan.profiles.map(function (p) { return h('option', { value: p.id, selected: p.id === m.profile_id }, p.name); }));
+        return h('div', { class: 'trow' }, h('div', null, h('b', null, m.prenom), h('div', { class: 'meta' }, m.reponses + ' réponse(s)' + (m.actif ? '' : ' · ancien membre désactivé'))), s);
+      });
+      var go = h('button', { type: 'button', class: 'btn primary' }, plan.deja ? 'Relancer la reprise' : 'Lancer la reprise');
+      go.addEventListener('click', function () {
+        var mapping = {};
+        $('#migBox').querySelectorAll('select').forEach(function (s) { if (s.value) mapping[s.dataset.mid] = s.value; });
+        go.disabled = true;
+        adminApi('migrationRun', { mapping: mapping }).then(function (r) {
+          fill($('#migBox'), h('p', { class: 'meta' }, '✓ ' + r.events + ' course(s) et ' + r.participants + ' réponse(s) reprises.'
+            + (r.skipped.length ? ' Non reprises (pas de compte) : ' + r.skipped.map(function (x) { return x.prenom + ' (' + x.reponses + ')'; }).join(', ') + '.' : '')));
+          toast('Reprise terminée'); load();
+        }).catch(function (e2) { toast(e2.message); go.disabled = false; });
+      });
+      fill($('#migBox'),
+        h('p', { class: 'meta' }, 'Ancien calendrier : ' + plan.courses + ' course(s), ' + plan.corbeille + ' dans la corbeille, ' + plan.reponses + ' réponse(s).'
+          + (plan.deja ? ' Déjà reprises ici : ' + plan.deja + ' course(s). Relancer remet ces courses dans l\'état de l\'ancien calendrier.' : '')),
+        h('p', { class: 'meta' }, 'Associe chaque ancien prénom à son compte (proposé automatiquement quand le prénom est identique). Les réponses d\'un prénom sans compte ne sont pas reprises : tu pourras relancer après l\'avoir invité.'),
+        h('div', { class: 'list' }, selects), h('div', { class: 'links' }, go));
+    }).catch(function (e2) { toast(e2.message); btn.disabled = false; });
+  });
+
+  /* -------------------------------------------------------------------
+     HORS CONNEXION
+     Copie des dernières données chargées, sur ce téléphone seulement :
+     calendrier consultable en mode avion, en lecture seule. Effacée à la
+     déconnexion, ignorée au-delà de 30 jours. Jamais la corbeille.
+     ----------------------------------------------------------------- */
+  var OFFLINE = 'smal-hors-ligne-v1', OFFLINE_DAYS = 30;
+  function saveOffline(d) {
+    try {
+      localStorage.setItem(OFFLINE, JSON.stringify({ at: Date.now(), session: session,
+        d: { courses: d.courses, membres: d.membres, moi: d.moi, profiles: d.profiles } }));
+    } catch (e) { /* stockage plein ou interdit : pas de copie, rien de grave */ }
+  }
+  function readOffline() {
+    try {
+      var s = JSON.parse(localStorage.getItem(OFFLINE) || 'null');
+      if (s && s.session && s.d && Date.now() - s.at < OFFLINE_DAYS * 864e5) return s;
+    } catch (e) {}
+    localStorage.removeItem(OFFLINE);
+    return null;
+  }
+  function bootOffline() {
+    var s = readOffline(); if (!s) return false;
+    session = s.session;
+    st.courses = s.d.courses; st.corbeille = []; st.membres = s.d.membres; st.moi = s.d.moi; st.profiles = s.d.profiles;
+    st.ready = true; st.admin = false;
+    showApp(); applyHash(); netState();
+    return true;
+  }
+
+  /* -------------------------------------------------------------------
+     NOTIFICATIONS
+     Créées par la base (jamais ici) ; le site les affiche, les marque
+     comme lues, règle les préférences et abonne ce téléphone au push.
+     ----------------------------------------------------------------- */
+  var notifs = [], vapidKey = null;
+  var NTYPE = { course: 'Nouvelle course', participation: 'Participation', modification: 'Modification', annulation: 'Annulation', rappel: 'Rappel', info: 'Info SMAL & CO' };
+  var PREFS = [['courses', 'Nouvelles compétitions'], ['participations', 'Participations à mes courses'], ['modifications', 'Modifications et annulations'], ['rappels', 'Rappels d\'inscription'], ['infos', 'Informations de l\'association']];
+  function badge() { var n = notifs.filter(function (x) { return !x.is_read; }).length; $('#notifCount').textContent = n > 9 ? '9+' : n; $('#notifCount').hidden = !n; $('#meDot').hidden = !n; }
+  function loadNotifs() {
+    return sb.from('notifications').select('id, event_id, notification_type, title, message, is_read, created_at')
+      .order('created_at', { ascending: false }).limit(50).then(chk)
+      .then(function (rows) { notifs = rows; badge(); if ($('#notifModal').classList.contains('on')) renderNotifs(); })
+      .catch(function () {});
+  }
+  function markRead(ids) {
+    if (!ids.length) return Promise.resolve();
+    notifs.forEach(function (x) { if (ids.indexOf(x.id) >= 0) x.is_read = true; }); badge(); renderNotifs();
+    return sb.from('notifications').update({ is_read: true }).in('id', ids).then(chk).catch(function (e) { toast(e.message); });
+  }
+  function renderNotifs() {
+    fill($('#notifList'), notifs.length ? notifs.map(function (x) {
+      return h('button', { type: 'button', class: 'notif' + (x.is_read ? '' : ' unread'), onclick: function () {
+        markRead(x.is_read ? [] : [x.id]);
+        if (x.event_id && course(x.event_id)) { closeModals(); location.hash = 'course=' + x.event_id; }
+      } },
+        h('b', null, x.title), h('span', null, x.message),
+        h('small', null, NTYPE[x.notification_type] + ' · ' + new Date(x.created_at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
+    }) : h('div', { class: 'meta' }, 'Aucune notification pour l\'instant.'));
+    var me = profile(st.moi), prefs = (me && me.notification_prefs) || {};
+    fill($('#notifPrefs'), PREFS.map(function (p) {
+      var box = h('input', { type: 'checkbox', checked: prefs[p[0]] !== false });
+      box.addEventListener('change', function () {
+        var next = Object.assign({}, prefs); next[p[0]] = box.checked;
+        sb.from('profiles').update({ notification_prefs: next }).eq('id', st.moi).select('id').then(chk).then(function () {
+          if (me) me.notification_prefs = next; prefs = next; toast('Préférence enregistrée');
+        }).catch(function (e) { box.checked = !box.checked; toast(e.message); });
+      });
+      return h('label', { class: 'check' }, box, p[1]);
+    }));
+  }
+  function openNotifs() { renderNotifs(); pushRender(); $('#notifModal').classList.add('on'); }
+  $('#notifBtn').addEventListener('click', openNotifs);
+  $('#notifAllRead').addEventListener('click', function () { markRead(notifs.filter(function (x) { return !x.is_read; }).map(function (x) { return x.id; })); });
+
+  // Push sur ce téléphone. iPhone : seulement dans l'appli installée (iOS 16.4+).
+  function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function currentSub() {
+    if (!pushSupported()) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration().then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; });
+  }
+  function pushRender() {
+    var state = $('#pushState'), on = $('#pushOn'), off = $('#pushOff');
+    on.hidden = off.hidden = true;
+    if (!vapidKey) { state.textContent = 'Notifications sur téléphone pas encore disponibles.'; return; }
+    if (!pushSupported()) {
+      state.textContent = isIOS && !installed
+        ? 'Sur iPhone, les notifications ne marchent que dans l\'appli : ajoute le calendrier à l\'écran d\'accueil (bouton « Installer l\'appli »), ouvre-le depuis l\'icône, puis reviens ici. iOS 16.4 ou plus récent.'
+        : 'Ce navigateur ne permet pas les notifications.';
+      return;
+    }
+    if (Notification.permission === 'denied') { state.textContent = 'Notifications bloquées pour ce site dans les réglages du téléphone. Autorise-les, puis reviens ici.'; return; }
+    currentSub().then(function (sub) {
+      state.textContent = sub ? 'Activées sur ce téléphone.' : 'Reçois les notifications même quand l\'appli est fermée.';
+      on.hidden = !!sub; off.hidden = !sub;
+    });
+  }
+  function b64bytes(s) { var b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)); return Uint8Array.from(b, function (c) { return c.charCodeAt(0); }); }
+  $('#pushOn').addEventListener('click', function () {
+    var btn = $('#pushOn'); btn.disabled = true;
+    Notification.requestPermission().then(function (perm) { // appelée directement au toucher (obligatoire sur iPhone)
+      if (perm !== 'granted') throw err('Permission refusée : les notifications restent désactivées.');
+      return navigator.serviceWorker.ready;
+    }).then(function (reg) {
+      return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64bytes(vapidKey) });
+    }).then(function (sub) {
+      var j = sub.toJSON();
+      // shortcut: si ce téléphone était abonné avec un autre compte non déconnecté, l'enregistrement est refusé (RLS) ; se déconnecter de l'autre compte règle le cas.
+      return sb.from('push_subscriptions').upsert({ user_id: st.moi, subscription_endpoint: j.endpoint, subscription_keys: j.keys, updated_at: new Date().toISOString() }, { onConflict: 'subscription_endpoint' }).then(chk);
+    }).then(function () { toast('Notifications activées sur ce téléphone'); })
+      .catch(function (e) { toast(e.message || 'Activation impossible.'); })
+      .then(function () { btn.disabled = false; pushRender(); });
+  });
+  function pushOff() {
+    return currentSub().then(function (sub) {
+      if (!sub) return;
+      return sb.from('push_subscriptions').delete().eq('subscription_endpoint', sub.endpoint).then(function () { return sub.unsubscribe(); });
+    });
+  }
+  $('#pushOff').addEventListener('click', function () {
+    pushOff().then(function () { toast('Notifications désactivées sur ce téléphone'); }, function (e) { toast(e.message); }).then(pushRender);
+  });
+  // Toucher une notification alors que l'appli est ouverte : le service worker demande d'ouvrir la course.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && typeof e.data.open === 'string' && /^#course=[0-9a-f-]{36}$/.test(e.data.open)) location.hash = e.data.open.slice(1);
+  });
+
+  /* -------------------------------------------------------------------
+     PROFILS ET ÉQUIPE
+     Photos : fichiers PRIVÉS (espace « avatars »), téléchargés avec la
+     session puis affichés en data: (aucune adresse publique, aucune
+     règle CSP à ouvrir). Réduites à 400 px avant envoi.
+     ----------------------------------------------------------------- */
+  var DISC = { cyclisme: 'Cyclisme', trail: 'Trail', course: 'Course à pied', multisport: 'Multisport' };
+  var avatarCache = {}; // chemin du fichier -> promesse de l'image, le temps de la visite
+  function closeModals() { document.querySelectorAll('.modal').forEach(function (m) { m.classList.remove('on'); }); }
+  function asDataUrl(blob) {
+    return new Promise(function (ok, ko) { var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.onerror = ko; fr.readAsDataURL(blob); });
+  }
+  function initials(p) { return ((p.first_name || '?').charAt(0) + (p.last_name || '').charAt(0)).toUpperCase(); }
+  function avatar(p, cls) {
+    var el = h('span', { class: 'av' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, initials(p));
+    if (p.avatar_url && sb && navigator.onLine) {
+      avatarCache[p.avatar_url] = avatarCache[p.avatar_url] || sb.storage.from('avatars').download(p.avatar_url)
+        .then(function (r) { if (r.error) throw r.error; return asDataUrl(r.data); });
+      avatarCache[p.avatar_url].then(function (src) { fill(el, h('img', { src: src, alt: '' })); }, function () {});
+    }
+    return el;
+  }
+  function profile(id) { return st.profiles.find(function (p) { return p.id === id; }); }
+  function disciplines(p) {
+    var all = [p.primary_discipline].concat(p.secondary_disciplines || []).filter(Boolean);
+    return all.filter(function (d, i) { return all.indexOf(d) === i; }).map(function (d) { return DISC[d]; }).join(' · ');
+  }
+  // Recadre au centre en carré 400 px, JPEG (photos d'iPhone comprises).
+  function shrink(file) {
+    return createImageBitmap(file).then(function (bmp) {
+      var s = Math.min(bmp.width, bmp.height), size = Math.min(400, s), cv = document.createElement('canvas');
+      cv.width = cv.height = size;
+      cv.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, size, size);
+      return new Promise(function (ok, ko) { cv.toBlob(function (b) { if (b) ok(b); else ko(new Error('photo')); }, 'image/jpeg', 0.85); });
+    });
+  }
+
+  function openTeam() {
+    var list = st.profiles.filter(function (p) { return p.account_status === 'active'; });
+    fill($('#teamList'), list.map(function (p) {
+      return h('button', { type: 'button', class: 'member', 'data-profile': p.id }, avatar(p),
+        h('span', null, h('b', null, fullName(p)), h('small', null, disciplines(p) || 'Membre')));
+    }));
+    $('#teamModal').classList.add('on');
+  }
+  $('#teamBtn').addEventListener('click', openTeam);
+
+  function openProfile(id) {
+    var p = profile(id); if (!p) return;
+    closeModals(); closeCourse();
+    var t = iso(today());
+    var races = st.courses.map(function (c) { return { c: c, r: c.reponses.find(function (r) { return r.membre_id === id; }) }; })
+      .filter(function (x) { return x.r && x.r.statut !== 'pas-dispo'; });
+    var end = function (x) { return x.c.date_fin || x.c.date_debut; };
+    var next = races.filter(function (x) { return end(x) >= t; }).sort(function (a, b) { return a.c.date_debut.localeCompare(b.c.date_debut); });
+    var past = races.filter(function (x) { return end(x) < t && (x.r.statut === 'partant' || x.r.statut === 'inscrit'); })
+      .sort(function (a, b) { return b.c.date_debut.localeCompare(a.c.date_debut); });
+    var row = function (x) {
+      return h('button', { type: 'button', class: 'item', style: '--c:' + COLOR[x.c.pole], 'data-id': x.c.id },
+        h('div', { class: 'date' }, h('b', null, parse(x.c.date_debut).getDate()), h('span', null, fmt(x.c.date_debut, { month: 'short', year: '2-digit' }))),
+        h('div', null, h('h4', null, x.c.nom), h('div', { class: 'meta' }, LABEL[x.r.statut] + (x.c.lieu ? ' · ' + x.c.lieu : ''))));
+    };
+    fill($('#profileBody'),
+      h('div', { class: 'phead' }, avatar(p, 'lg'),
+        h('div', null,
+          h('div', { class: 'eyebrow' }, disciplines(p) || 'Membre SMAL & CO'),
+          h('h2', { class: 'disp' }, fullName(p)),
+          h('div', { class: 'meta' }, [p.location, p.joined_on && 'Membre depuis ' + fmt(p.joined_on, { month: 'long', year: 'numeric' })].filter(Boolean).join(' · ')))),
+      p.bio ? h('p', { class: 'notes' }, p.bio) : null,
+      h('div', { class: 'stats pstats' },
+        h('div', null, h('b', null, next.length), h('span', null, 'À venir')),
+        h('div', null, h('b', null, past.length), h('span', null, 'Courses faites'))),
+      h('div', { class: 'sec-t admin-sec' }, 'Prochaines courses'),
+      next.length ? h('div', { class: 'list' }, next.map(row)) : h('div', { class: 'meta' }, 'Aucune pour l\'instant.'),
+      h('div', { class: 'sec-t admin-sec' }, 'Historique'),
+      past.length ? h('div', { class: 'list' }, past.map(row)) : h('div', { class: 'meta' }, 'Pas encore de course passée dans le calendrier.'));
+    fill($('#profileFoot'),
+      id === st.moi || st.admin ? h('button', { type: 'button', class: 'btn', onclick: function () { editProfile(p); } }, id === st.moi ? 'Modifier mon profil' : 'Modifier ce profil') : null,
+      h('button', { type: 'button', class: 'btn primary', 'data-close': true }, 'Fermer'));
+    $('#profileModal').classList.add('on');
+  }
+
+  // Modification : le membre change sa photo, ses disciplines, sa ville, sa présentation ;
+  // un admin peut aussi corriger le prénom et le nom (la base refuse ces deux champs aux autres).
+  function editProfile(p) {
+    var newPhoto = null, removePhoto = false;
+    var preview = avatar(p, 'lg');
+    var file = h('input', { type: 'file', accept: 'image/*', id: 'pPhoto', class: 'trap' });
+    file.addEventListener('change', function () {
+      var fl = file.files[0]; if (!fl) return;
+      $('#pErr').textContent = '';
+      shrink(fl).then(function (b) { newPhoto = b; removePhoto = false; return asDataUrl(b); })
+        .then(function (src) { fill(preview, h('img', { src: src, alt: '' })); })
+        .catch(function () { $('#pErr').textContent = 'Photo illisible : essaie une autre image.'; });
+    });
+    var f = h('form', { class: 'form', id: 'profileForm', novalidate: true },
+      h('div', { class: 'full phead' }, preview,
+        h('div', { class: 'links' },
+          h('label', { class: 'btn', for: 'pPhoto' }, p.avatar_url ? 'Changer la photo' : 'Ajouter une photo'), file,
+          p.avatar_url ? h('button', { type: 'button', class: 'btn ghost', onclick: function () { removePhoto = true; newPhoto = null; fill(preview, initials(p)); } }, 'Retirer') : null)),
+      st.admin ? h('label', null, 'Prénom *', h('input', { id: 'pFirst', maxlength: '40', value: p.first_name })) : null,
+      st.admin ? h('label', null, 'Nom', h('input', { id: 'pLast', maxlength: '60', value: p.last_name || '' })) : null,
+      h('label', null, 'Discipline principale', h('select', { id: 'pMain' }, h('option', { value: '' }, '—'),
+        Object.keys(DISC).map(function (k) { return h('option', { value: k, selected: p.primary_discipline === k }, DISC[k]); }))),
+      h('label', null, 'Ville ou secteur', h('input', { id: 'pLoc', maxlength: '60', value: p.location || '', placeholder: 'Brest (29)' })),
+      h('fieldset', { class: 'full checks' }, h('legend', null, 'Autres disciplines'),
+        Object.keys(DISC).map(function (k) { return h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k, checked: (p.secondary_disciplines || []).indexOf(k) >= 0 }), DISC[k]); })),
+      h('label', null, 'Arrivée dans l\'association', h('input', { type: 'date', id: 'pJoined', value: p.joined_on || '' })),
+      h('label', { class: 'full' }, 'Présentation', h('textarea', { id: 'pBio', maxlength: '500', placeholder: 'Ton parcours, tes objectifs de la saison…' }, p.bio || ''),
+        h('small', { class: 'hint' }, 'Visible par les membres. Pas d\'information de santé, d\'adresse ni de téléphone.')),
+      h('div', { class: 'err full', id: 'pErr', role: 'alert' }));
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var row = {
+        primary_discipline: $('#pMain').value || null, location: $('#pLoc').value.trim() || null,
+        joined_on: $('#pJoined').value || null, bio: $('#pBio').value.trim() || null,
+        secondary_disciplines: [].slice.call(f.querySelectorAll('.checks input:checked')).map(function (i) { return i.value; })
+      };
+      if (st.admin) {
+        row.first_name = $('#pFirst').value.trim(); row.last_name = $('#pLast').value.trim() || null;
+        if (!row.first_name) { $('#pErr').textContent = 'Le prénom est obligatoire.'; return; }
+      }
+      $('#pSave').disabled = true;
+      var old = p.avatar_url, path = null, upload = Promise.resolve();
+      if (newPhoto) {
+        path = p.id + '/' + Date.now() + '.jpg';
+        upload = sb.storage.from('avatars').upload(path, newPhoto, { contentType: 'image/jpeg' })
+          .then(function (r) { if (r.error) { console.error(r.error); throw err('Envoi de la photo impossible, réessaie.'); } });
+      }
+      upload.then(function () {
+        if (path) row.avatar_url = path; else if (removePhoto) row.avatar_url = null;
+        return sb.from('profiles').update(row).eq('id', p.id).select('id').then(chk);
+      }).then(function (rows) {
+        if (!rows.length) throw err('Modification refusée.', 403);
+        if (old && (path || removePhoto)) sb.storage.from('avatars').remove([old]); // ancienne photo, sans attendre
+        toast('Profil enregistré');
+        return load().then(function () { openProfile(p.id); });
+      }).catch(function (e2) { $('#pErr').textContent = e2.message; $('#pSave').disabled = false; });
+    });
+    fill($('#profileBody'), h('div', { class: 'eyebrow' }, 'Profil'), h('h2', { class: 'disp' }, p.id === st.moi ? 'Mon profil' : fullName(p)), f);
+    fill($('#profileFoot'),
+      h('button', { type: 'button', class: 'btn', onclick: function () { openProfile(p.id); } }, 'Annuler'),
+      h('button', { type: 'submit', class: 'btn primary', form: 'profileForm', id: 'pSave' }, 'Enregistrer'));
   }
 
   /* -------------------------------------------------------------------
@@ -507,12 +1121,14 @@
      ----------------------------------------------------------------- */
   // Onglets et liens directs : #velo, #trail, #all, #course=<id>
   document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { location.hash = b.dataset.d; }); });
+  function canView(v) { var ps = (session && session.poles) || ['velo', 'trail']; return v === 'all' ? ps.length > 1 : ps.indexOf(v) >= 0; }
   function applyHash() {
     var hsh = location.hash.slice(1);
-    var mc = /^course=(c_[a-f0-9]+)$/.exec(hsh);
+    var mc = /^course=([0-9a-f-]{36}|c_[a-f0-9]+)$/.exec(hsh);
     if (mc) { st.open = mc[1]; var c = course(mc[1]); if (c && st.disc !== 'all' && c.pole !== st.disc) st.disc = c.pole; }
     else if (['velo', 'trail', 'all'].indexOf(hsh) >= 0) st.disc = hsh;
     else if (session && !st.ready) st.disc = session.pole;
+    if (session && !canView(st.disc)) st.disc = session.pole;
     if (st.ready) render(); else renderHead();
   }
   window.addEventListener('hashchange', applyHash);
@@ -526,7 +1142,8 @@
   // Un seul écouteur pour tous les boutons créés dynamiquement.
   document.addEventListener('click', function (e) {
     var t = e.target;
-    var opener = t.closest('[data-id]'); if (opener) { openCourse(opener.dataset.id); return; }
+    var who = t.closest('[data-profile]'); if (who && who.dataset.profile) { openProfile(who.dataset.profile); return; }
+    var opener = t.closest('[data-id]'); if (opener) { closeModals(); openCourse(opener.dataset.id); return; }
     if (t.closest('[data-x]') || t.id === 'scrim') { closeCourse(); return; }
     if (t.closest('[data-close]') || t.classList.contains('modal')) { document.querySelectorAll('.modal').forEach(function (m) { m.classList.remove('on'); }); return; }
     var c = st.open && course(st.open); if (!c) return;
@@ -569,7 +1186,30 @@
      Chrome / Edge / Android : vraie fenêtre d'installation (beforeinstallprompt).
      iPhone / iPad / Safari Mac : Apple ne la propose pas, on affiche un petit guide.
      ----------------------------------------------------------------- */
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(function () {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    var hadSW = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('/sw.js').then(function (reg) {
+      // L'appli installée reste ouverte des jours : on vérifie s'il y a une nouvelle version à chaque retour dessus.
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update().catch(function () {}); });
+    }).catch(function () {});
+    // Nouvelle version active : on propose de recharger au lieu de couper l'écran en pleine saisie.
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadSW) $('#updateBar').hidden = false; hadSW = true; });
+  }
+  $('#updateBtn').addEventListener('click', function () { location.reload(); });
+  // Réseau : bandeau hors connexion, puis rechargement des données au retour.
+  function netState() {
+    var off = !navigator.onLine, snap = off && readOffline();
+    document.body.classList.toggle('offline', off);
+    $('#netWhen').textContent = snap ? 'Données du ' + new Date(snap.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '. ' : '';
+    $('#netBar').hidden = !off;
+  }
+  window.addEventListener('offline', netState);
+  window.addEventListener('online', function () {
+    netState();
+    if (!sb) { location.reload(); return; } // ouverte sans réseau : on redémarre normalement
+    if (session) { load(); loadNotifs(); }
+  });
+  netState();
   var installEvt = null;
   var ua = navigator.userAgent;
   var isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -600,8 +1240,36 @@
   /* -------------------------------------------------------------------
      DÉMARRAGE
      ----------------------------------------------------------------- */
-  if (session) { showApp(); applyHash(); load().then(applyHash); }
-  else { showGate(); gateHash(); }
+  // Lien reçu par e-mail : invitation ou mot de passe oublié (#…type=invite|recovery), ou lien expiré (#error=…).
+  var authHash = /(?:^|[#&])type=(invite|recovery)(?:&|$)/.exec(location.hash);
+  var authError = /error_description=([^&]+)/.exec(location.hash);
+  if (!navigator.onLine && bootOffline()) { /* ouverte en mode avion : dernière copie, lecture seule */ }
+  else fetch('/api/config', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (cfg) {
+    if (!cfg.ok) throw err(cfg.error);
+    vapidKey = cfg.vapidKey || null;
+    sb = supabase.createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'implicit', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    sb.auth.onAuthStateChange(function (ev) {
+      if (ev === 'PASSWORD_RECOVERY') showGate('pass');
+      if (ev === 'SIGNED_OUT' && session) { session = null; showGate(); }
+    });
+    return sb.auth.getSession();
+  }).then(function (r) {
+    var s = r.data.session;
+    if (s && authHash) { showGate('pass'); return; }
+    if (s) return afterLogin().catch(function (e) { showGate(); pickView('all'); $('#loginErr').textContent = e.message; });
+    showGate(); gateHash();
+    if (authError) {
+      history.replaceState(null, '', location.pathname);
+      pickView('all'); $('#loginErr').textContent = 'Ce lien a expiré ou a déjà servi. Demande un nouveau lien (« Mot de passe oublié ? ») ou une nouvelle invitation.';
+    }
+  }).catch(function () {
+    if (!navigator.onLine && bootOffline()) return;
+    showGate(); pickView('all');
+    if (!navigator.onLine) {
+      $('#loginErr').textContent = 'Pas de connexion internet : le calendrier a besoin du réseau. Il se rouvrira tout seul dès le retour de la connexion.';
+      window.addEventListener('online', function () { location.reload(); }, { once: true });
+    } else $('#loginErr').textContent = 'Le calendrier est momentanément indisponible. Réessaie dans un instant.';
+  });
   // Lien direct #velo / #trail / #all (ou onglet du haut) avant connexion : la carte correspondante est choisie.
   function gateHash() { var hv = location.hash.slice(1); if (!session && ['velo', 'trail', 'all'].indexOf(hv) >= 0) pickView(hv); }
   window.addEventListener('hashchange', gateHash);
