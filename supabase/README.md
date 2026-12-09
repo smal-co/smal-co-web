@@ -10,6 +10,8 @@ Scripts à coller dans **Supabase → SQL Editor**, dans cet ordre. Toujours sur
 | 4 | `migrations/003_photos_profils.sql` : espace privé des photos de profil | oui | oui |
 | 5 | `tests/003_photos_tests.sql` : 7 tests de sécurité des photos (`ok = true` partout) | oui | **non** |
 | 6 | `migrations/004_purge_corbeille.sql` : vide chaque nuit la corbeille de plus de 30 jours | oui | oui |
+| 7 | `migrations/005_notifications.sql` : notifications, rappels, envoi push (puis la ligne `private.push_config`, hors dépôt) | oui | oui |
+| 8 | `tests/005_notifications_tests.sql` : 15 tests des notifications (`ok = true` partout) | oui | **non** |
 
 Règles :
 - Une migration ne se lance qu'**une fois** par projet. Une nouvelle évolution = un nouveau fichier `003_…`.

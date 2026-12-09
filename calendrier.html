@@ -110,6 +110,7 @@
     <button type="button" class="btn primary" id="addBtn">+ Ajouter une course</button>
     <button type="button" class="btn" id="weekBtn">Message du lundi</button>
     <button type="button" class="btn ghost" id="trashBtn">Corbeille</button>
+    <button type="button" class="btn ghost" id="notifBtn" aria-label="Notifications">🔔 Notifs <span class="count" id="notifCount" hidden>0</span></button>
     <button type="button" class="btn ghost" id="teamBtn">L'équipe</button>
     <button type="button" class="btn ghost" id="adminBtn" hidden>Membres</button>
   </div>
@@ -210,6 +211,22 @@
   </div>
 </div>
 
+<!-- Centre de notifications, préférences, activation sur ce téléphone -->
+<div class="modal" id="notifModal" role="dialog" aria-modal="true" aria-labelledby="notifTitle">
+  <div class="card">
+    <div class="eyebrow">Centre de notifications</div>
+    <h2 class="disp" id="notifTitle">Notifications</h2>
+    <div class="links"><button type="button" class="btn" id="notifAllRead">Tout marquer comme lu</button></div>
+    <div class="list" id="notifList"></div>
+    <div class="sec-t admin-sec">Sur ce téléphone</div>
+    <p class="meta" id="pushState"></p>
+    <div class="links"><button type="button" class="btn primary" id="pushOn" hidden>Activer les notifications</button><button type="button" class="btn" id="pushOff" hidden>Désactiver sur ce téléphone</button></div>
+    <div class="sec-t admin-sec">Ce que je reçois</div>
+    <div class="checks" id="notifPrefs"></div>
+    <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
+  </div>
+</div>
+
 <!-- L'équipe : tous les membres actifs -->
 <div class="modal" id="teamModal" role="dialog" aria-modal="true" aria-labelledby="teamTitle">
   <div class="card">
@@ -232,6 +249,12 @@
       <label class="full">Adresse e-mail *<input id="iEmail" type="email" inputmode="email" maxlength="200"></label>
       <div class="err full" id="iErr" role="alert"></div>
       <div class="full"><button class="btn primary" type="submit" id="iBtn">Envoyer l'invitation</button></div>
+    </form>
+    <form class="form" id="infoForm" novalidate>
+      <div class="full sec-t admin-sec">Message à l'équipe</div>
+      <label class="full">Titre *<input id="infoTitle" maxlength="120" placeholder="Assemblée générale"></label>
+      <label class="full">Message *<textarea id="infoMsg" maxlength="500" placeholder="Rendez-vous samedi 10 h au local."></textarea><small class="hint">Envoyé à tous les membres actifs qui reçoivent les « Informations de l'association ».</small></label>
+      <div class="full"><button class="btn primary" type="submit" id="infoBtn">Envoyer à l'équipe</button></div>
     </form>
     <div class="sec-t admin-sec">Demandes d'inscription</div>
     <div class="list" id="reqList"></div>

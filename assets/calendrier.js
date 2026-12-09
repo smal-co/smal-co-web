@@ -127,7 +127,7 @@
       return Promise.all([
         sb.from('events').select('*').order('event_date'),
         sb.from('event_participants').select('*'),
-        sb.from('profiles').select('id, first_name, last_name, avatar_url, primary_discipline, secondary_disciplines, bio, location, joined_on, account_status')
+        sb.from('profiles').select('id, first_name, last_name, avatar_url, primary_discipline, secondary_disciplines, bio, location, joined_on, account_status, notification_prefs')
       ]).then(function (r) {
         var events = chk(r[0]), parts = chk(r[1]), profiles = chk(r[2]);
         var name = {}; profiles.forEach(function (p) { name[p.id] = p.first_name; });
@@ -323,9 +323,13 @@
     });
   }
   function logout() {
-    session = null; st.ready = false; st.courses = []; st.admin = false;
-    if (channel) { sb.removeChannel(channel); channel = null; }
-    return sb.auth.signOut().catch(function () {}).then(function () { showGate(); });
+    // D'abord désabonner ce téléphone (tant que la session est valide), puis se déconnecter.
+    return pushOff().catch(function () {}).then(function () {
+      notifs = []; badge();
+      session = null; st.ready = false; st.courses = []; st.admin = false;
+      if (channel) { sb.removeChannel(channel); channel = null; }
+      return sb.auth.signOut().catch(function () {});
+    }).then(function () { showGate(); });
   }
   $('#statusOut').addEventListener('click', logout);
 
@@ -340,7 +344,10 @@
     channel = sb.channel('calendrier')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'event_participants' }, soon)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_user_id=eq.' + session.membre },
+        function (p) { toast('🔔 ' + p.new.title); loadNotifs(); })
       .subscribe();
+    loadNotifs();
   }
 
   // Retour aux 3 cartes (efface aussi #velo/#trail/#all de l'adresse)
@@ -718,6 +725,15 @@
     invite(d, $('#iBtn')).then(function (ok) { if (ok) ['#iFirst', '#iLast', '#iEmail'].forEach(function (id) { $(id).value = ''; }); });
   });
   $('#adminBtn').addEventListener('click', openAdmin);
+  $('#infoForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var t = $('#infoTitle').value.trim(), m = $('#infoMsg').value.trim();
+    if (!t || !m) { toast('Titre et message obligatoires.'); return; }
+    $('#infoBtn').disabled = true;
+    sb.rpc('send_info', { p_title: t, p_message: m }).then(chk).then(function () {
+      $('#infoTitle').value = ''; $('#infoMsg').value = ''; toast('Message envoyé à l\'équipe');
+    }).catch(function (e2) { toast(e2.message); }).then(function () { $('#infoBtn').disabled = false; });
+  });
 
   // Reprise de l'ancien calendrier : 1. le serveur propose une association ancien prénom -> compte,
   // 2. l'admin corrige, 3. le serveur recopie courses et réponses (relançable sans doublon).
@@ -746,6 +762,103 @@
         h('p', { class: 'meta' }, 'Associe chaque ancien prénom à son compte (proposé automatiquement quand le prénom est identique). Les réponses d\'un prénom sans compte ne sont pas reprises : tu pourras relancer après l\'avoir invité.'),
         h('div', { class: 'list' }, selects), h('div', { class: 'links' }, go));
     }).catch(function (e2) { toast(e2.message); btn.disabled = false; });
+  });
+
+  /* -------------------------------------------------------------------
+     NOTIFICATIONS
+     Créées par la base (jamais ici) ; le site les affiche, les marque
+     comme lues, règle les préférences et abonne ce téléphone au push.
+     ----------------------------------------------------------------- */
+  var notifs = [], vapidKey = null;
+  var NTYPE = { course: 'Nouvelle course', participation: 'Participation', modification: 'Modification', annulation: 'Annulation', rappel: 'Rappel', info: 'Info SMAL & CO' };
+  var PREFS = [['courses', 'Nouvelles compétitions'], ['participations', 'Participations à mes courses'], ['modifications', 'Modifications et annulations'], ['rappels', 'Rappels d\'inscription'], ['infos', 'Informations de l\'association']];
+  function badge() { var n = notifs.filter(function (x) { return !x.is_read; }).length; $('#notifCount').textContent = n > 9 ? '9+' : n; $('#notifCount').hidden = !n; }
+  function loadNotifs() {
+    return sb.from('notifications').select('id, event_id, notification_type, title, message, is_read, created_at')
+      .order('created_at', { ascending: false }).limit(50).then(chk)
+      .then(function (rows) { notifs = rows; badge(); if ($('#notifModal').classList.contains('on')) renderNotifs(); })
+      .catch(function () {});
+  }
+  function markRead(ids) {
+    if (!ids.length) return Promise.resolve();
+    notifs.forEach(function (x) { if (ids.indexOf(x.id) >= 0) x.is_read = true; }); badge(); renderNotifs();
+    return sb.from('notifications').update({ is_read: true }).in('id', ids).then(chk).catch(function (e) { toast(e.message); });
+  }
+  function renderNotifs() {
+    fill($('#notifList'), notifs.length ? notifs.map(function (x) {
+      return h('button', { type: 'button', class: 'notif' + (x.is_read ? '' : ' unread'), onclick: function () {
+        markRead(x.is_read ? [] : [x.id]);
+        if (x.event_id && course(x.event_id)) { closeModals(); location.hash = 'course=' + x.event_id; }
+      } },
+        h('b', null, x.title), h('span', null, x.message),
+        h('small', null, NTYPE[x.notification_type] + ' · ' + new Date(x.created_at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
+    }) : h('div', { class: 'meta' }, 'Aucune notification pour l\'instant.'));
+    var me = profile(st.moi), prefs = (me && me.notification_prefs) || {};
+    fill($('#notifPrefs'), PREFS.map(function (p) {
+      var box = h('input', { type: 'checkbox', checked: prefs[p[0]] !== false });
+      box.addEventListener('change', function () {
+        var next = Object.assign({}, prefs); next[p[0]] = box.checked;
+        sb.from('profiles').update({ notification_prefs: next }).eq('id', st.moi).select('id').then(chk).then(function () {
+          if (me) me.notification_prefs = next; prefs = next; toast('Préférence enregistrée');
+        }).catch(function (e) { box.checked = !box.checked; toast(e.message); });
+      });
+      return h('label', { class: 'check' }, box, p[1]);
+    }));
+  }
+  function openNotifs() { renderNotifs(); pushRender(); $('#notifModal').classList.add('on'); }
+  $('#notifBtn').addEventListener('click', openNotifs);
+  $('#notifAllRead').addEventListener('click', function () { markRead(notifs.filter(function (x) { return !x.is_read; }).map(function (x) { return x.id; })); });
+
+  // Push sur ce téléphone. iPhone : seulement dans l'appli installée (iOS 16.4+).
+  function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function currentSub() {
+    if (!pushSupported()) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration().then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; });
+  }
+  function pushRender() {
+    var state = $('#pushState'), on = $('#pushOn'), off = $('#pushOff');
+    on.hidden = off.hidden = true;
+    if (!vapidKey) { state.textContent = 'Notifications sur téléphone pas encore disponibles.'; return; }
+    if (!pushSupported()) {
+      state.textContent = isIOS && !installed
+        ? 'Sur iPhone, les notifications ne marchent que dans l\'appli : ajoute le calendrier à l\'écran d\'accueil (bouton « Installer l\'appli »), ouvre-le depuis l\'icône, puis reviens ici. iOS 16.4 ou plus récent.'
+        : 'Ce navigateur ne permet pas les notifications.';
+      return;
+    }
+    if (Notification.permission === 'denied') { state.textContent = 'Notifications bloquées pour ce site dans les réglages du téléphone. Autorise-les, puis reviens ici.'; return; }
+    currentSub().then(function (sub) {
+      state.textContent = sub ? 'Activées sur ce téléphone.' : 'Reçois les notifications même quand l\'appli est fermée.';
+      on.hidden = !!sub; off.hidden = !sub;
+    });
+  }
+  function b64bytes(s) { var b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)); return Uint8Array.from(b, function (c) { return c.charCodeAt(0); }); }
+  $('#pushOn').addEventListener('click', function () {
+    var btn = $('#pushOn'); btn.disabled = true;
+    Notification.requestPermission().then(function (perm) { // appelée directement au toucher (obligatoire sur iPhone)
+      if (perm !== 'granted') throw err('Permission refusée : les notifications restent désactivées.');
+      return navigator.serviceWorker.ready;
+    }).then(function (reg) {
+      return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64bytes(vapidKey) });
+    }).then(function (sub) {
+      var j = sub.toJSON();
+      // shortcut: si ce téléphone était abonné avec un autre compte non déconnecté, l'enregistrement est refusé (RLS) ; se déconnecter de l'autre compte règle le cas.
+      return sb.from('push_subscriptions').upsert({ user_id: st.moi, subscription_endpoint: j.endpoint, subscription_keys: j.keys, updated_at: new Date().toISOString() }, { onConflict: 'subscription_endpoint' }).then(chk);
+    }).then(function () { toast('Notifications activées sur ce téléphone'); })
+      .catch(function (e) { toast(e.message || 'Activation impossible.'); })
+      .then(function () { btn.disabled = false; pushRender(); });
+  });
+  function pushOff() {
+    return currentSub().then(function (sub) {
+      if (!sub) return;
+      return sb.from('push_subscriptions').delete().eq('subscription_endpoint', sub.endpoint).then(function () { return sub.unsubscribe(); });
+    });
+  }
+  $('#pushOff').addEventListener('click', function () {
+    pushOff().then(function () { toast('Notifications désactivées sur ce téléphone'); }, function (e) { toast(e.message); }).then(pushRender);
+  });
+  // Toucher une notification alors que l'appli est ouverte : le service worker demande d'ouvrir la course.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && typeof e.data.open === 'string' && /^#course=[0-9a-f-]{36}$/.test(e.data.open)) location.hash = e.data.open.slice(1);
   });
 
   /* -------------------------------------------------------------------
@@ -1040,6 +1153,7 @@
   var authError = /error_description=([^&]+)/.exec(location.hash);
   fetch('/api/config', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (cfg) {
     if (!cfg.ok) throw err(cfg.error);
+    vapidKey = cfg.vapidKey || null;
     sb = supabase.createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'implicit', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
     sb.auth.onAuthStateChange(function (ev) {
       if (ev === 'PASSWORD_RECOVERY') showGate('pass');

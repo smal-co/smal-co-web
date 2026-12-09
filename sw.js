@@ -47,6 +47,28 @@ self.addEventListener('fetch', (e) => {
   // Tout le reste (photos des autres pages, vidéos…) : comportement normal du navigateur.
 });
 
+// Notifications push (envoyées par /api/push) : affichage, puis ouverture de la course au toucher.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'SMAL & CO', {
+    body: d.body || '', tag: d.tag, icon: '/logos/app/icon-192-v2.png', badge: '/logos/app/icon-192-v2.png',
+    data: { url: d.url || '/calendrier' },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || '/calendrier', location.origin);
+  if (url.origin !== location.origin) return;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const win = list.find((c) => new URL(c.url).pathname.startsWith('/calendrier'));
+    if (!win) return self.clients.openWindow(url.href);
+    win.postMessage({ open: url.hash }); // l'appli déjà ouverte affiche la course
+    return win.focus();
+  }));
+});
+
 function keep(r, res) {
   if (res.ok && res.type === 'basic' && !res.redirected) {
     const copy = res.clone();
