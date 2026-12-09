@@ -180,6 +180,13 @@ a{color:inherit}
 .card > .meta{margin-bottom:12px}
 .form{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .form .full{grid-column:1/-1}
+/* Bloc « Plus de détails » replié */
+.more{border:1px solid var(--line)}
+.more summary{cursor:pointer;list-style:none;padding:14px 16px;font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.more summary::-webkit-details-marker{display:none}
+.more summary::before{content:"+ ";color:var(--acc)}.more[open] summary::before{content:"– "}
+.more summary span{color:var(--muted);margin-left:8px;letter-spacing:.06em}
+.more>.form{padding:0 16px 16px}
 @media(max-width:520px){.form{grid-template-columns:1fr}.covoit-row{grid-template-columns:1fr 1fr}.covoit-row .btn{grid-column:1/-1}}
 label{display:flex;flex-direction:column;gap:6px;font:600 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .hint{font:400 12px var(--sans);letter-spacing:0;text-transform:none}

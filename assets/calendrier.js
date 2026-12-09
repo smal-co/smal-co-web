@@ -373,6 +373,9 @@
     v('#fUrl', c && c.lien_inscription); v('#fTeamMin', c && c.min_coureurs); v('#fStaffRoles', c && c.roles_staff); v('#fNotes', c && c.infos);
     $('#fTeam').checked = !!(c && c.engagement_equipe); $('#fStaff').checked = !!(c && c.staff_requis);
     $('#fErr').textContent = ''; $('#fForce').hidden = true;
+    // Détails facultatifs : ouverts seulement si la course en contient déjà.
+    $('#fMore').open = !!(c && (c.heure_depart || c.date_fin || c.categorie || c.cloture_inscriptions || c.engagement_equipe || c.staff_requis || c.infos));
+    syncChecks();
     $('#formModal').classList.add('on'); setTimeout(function () { $('#fName').focus(); }, 50);
   }
   function readForm() {
@@ -404,6 +407,9 @@
       $('#fForce').hidden = err.status !== 409 || !!old; // doublon : proposer « Ajouter quand même »
     }).then(function () { $('#fSave').disabled = false; });
   }
+  // Les champs « Coureurs mini » et « Rôles staff » n'apparaissent que si la case est cochée.
+  function syncChecks() { $('#fTeamMinBox').hidden = !$('#fTeam').checked; $('#fStaffRolesBox').hidden = !$('#fStaff').checked; }
+  $('#fTeam').addEventListener('change', syncChecks); $('#fStaff').addEventListener('change', syncChecks);
   $('#fDisc').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) setFormDisc(b.dataset.v); });
   $('#raceForm').addEventListener('submit', function (e) { e.preventDefault(); saveForm(false); });
   $('#fForce').addEventListener('click', function () { saveForm(true); });

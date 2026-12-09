@@ -97,17 +97,23 @@
       <div class="full"><div class="sec-t">Pôle</div><div class="seg" id="fDisc"><button type="button" data-v="velo">Vélo</button><button type="button" data-v="trail">Trail</button></div></div>
       <label class="full">Nom de la course *<input id="fName" maxlength="80" placeholder="Ex. Grand Prix de Plouzané"></label>
       <label>Date *<input type="date" id="fDate"></label>
-      <label>Fin (si plusieurs jours)<input type="date" id="fEnd"></label>
       <label>Lieu<input id="fPlace" maxlength="80" placeholder="Ville (29)"></label>
-      <label>Heure de départ<input type="time" id="fTime"></label>
-      <label class="full">Catégorie / format<input id="fCat" maxlength="80" placeholder="Open 2-3 · 95 km"></label>
-      <label>Clôture des inscriptions<input type="date" id="fDeadline"></label>
-      <label>Lien d'inscription<input id="fUrl" maxlength="300" inputmode="url" placeholder="https://…"></label>
-      <label class="check"><input type="checkbox" id="fTeam">Engagement en équipe</label>
-      <label>Coureurs mini (équipe)<input type="number" id="fTeamMin" min="1" max="30" placeholder="Ex. 4"></label>
-      <label class="check"><input type="checkbox" id="fStaff">Staff nécessaire</label>
-      <label>Rôles staff<input id="fStaffRoles" maxlength="120" placeholder="Voiture, ravito, mécano…"></label>
-      <label class="full">Infos utiles<textarea id="fNotes" maxlength="1000" placeholder="Parcours, objectif de la team, rendez-vous…"></textarea><small class="hint">Pas d'information personnelle (santé, téléphone, adresse).</small></label>
+      <label class="full">Lien d'inscription<input id="fUrl" maxlength="300" inputmode="url" placeholder="https://…"></label>
+      <!-- Le reste est facultatif : replié par défaut pour garder un formulaire court -->
+      <details class="full more" id="fMore">
+        <summary>Plus de détails <span>facultatif</span></summary>
+        <div class="form">
+          <label>Heure de départ<input type="time" id="fTime"></label>
+          <label>Fin (si plusieurs jours)<input type="date" id="fEnd"></label>
+          <label>Catégorie / format<input id="fCat" maxlength="80" placeholder="Open 2-3 · 95 km"></label>
+          <label>Clôture des inscriptions<input type="date" id="fDeadline"></label>
+          <label class="check"><input type="checkbox" id="fTeam">Engagement en équipe</label>
+          <label id="fTeamMinBox" hidden>Coureurs mini<input type="number" id="fTeamMin" min="1" max="30" placeholder="Ex. 4"></label>
+          <label class="check full"><input type="checkbox" id="fStaff">Staff nécessaire</label>
+          <label class="full" id="fStaffRolesBox" hidden>Rôles staff<input id="fStaffRoles" maxlength="120" placeholder="Voiture, ravito, mécano…"></label>
+          <label class="full">Infos utiles<textarea id="fNotes" maxlength="1000" placeholder="Parcours, objectif de la team, rendez-vous…"></textarea><small class="hint">Pas d'information personnelle (santé, téléphone, adresse).</small></label>
+        </div>
+      </details>
     </div>
     <div class="err" id="fErr" role="alert"></div>
     <div class="foot"><button type="button" class="btn" data-close>Annuler</button><button type="button" class="btn" id="fForce" hidden>Ajouter quand même</button><button type="submit" class="btn primary" id="fSave">Enregistrer</button></div>

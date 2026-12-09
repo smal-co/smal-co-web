@@ -88,7 +88,7 @@ async function auth(req, env) {
   if (n > MAX_ECHECS) throw new ApiError('Trop de tentatives. Réessaie dans 15 minutes.', 429);
 
   const code = String(req.code || '');
-  const valide = (secret) => typeof secret === 'string' && secret.length >= 10 && sameText(code, secret);
+  const valide = (secret) => typeof secret === 'string' && secret.trim().length >= 10 && sameText(code, secret.trim()); // trim : ignore un espace collé par erreur dans Cloudflare
   const pole = valide(env.CODE_VELO) ? 'velo' : valide(env.CODE_TRAIL) ? 'trail' : null;
 
   if (!pole) {
