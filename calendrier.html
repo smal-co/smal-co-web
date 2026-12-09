@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Calendrier — SMAL &amp; CO</title>
+<meta name="theme-color" content="#08080a">
+<link rel="icon" href="logos/smal-mark.png" type="image/png">
+<link rel="preload" href="fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/calendrier.css">
+<script src="assets/calendrier.js" defer></script>
+<!--
+  Calendrier des courses SMAL & CO (réservé aux membres, code team).
+  Toute la logique est dans assets/calendrier.js ; les données viennent de /api/calendrier.
+  Aucun script dans cette page (règle CSP du site) : uniquement des fichiers du site.
+-->
+</head>
+<body data-disc="velo">
+
+<header class="top"><div class="wrap top-in">
+  <a class="logo" href="/" aria-label="Retour au site SMAL & CO">SMAL <span>&amp;</span> CO <small class="eyebrow">Calendrier</small></a>
+  <nav class="tabs" role="tablist" aria-label="Pôle affiché">
+    <button type="button" role="tab" data-d="velo" aria-selected="true"><i></i>Vélo</button>
+    <button type="button" role="tab" data-d="trail" aria-selected="false"><i></i>Trail</button>
+    <button type="button" role="tab" data-d="all" aria-selected="false"><i></i>Tout</button>
+  </nav>
+</div></header>
+
+<!-- Écran de connexion : code team puis choix du prénom -->
+<section class="gate" id="gate" hidden>
+  <div class="gate-card">
+    <div class="eyebrow">Réservé aux membres</div>
+    <h1 class="disp">Calendrier<br><em>des courses</em></h1>
+    <form id="codeForm" novalidate>
+      <label>Code team<input id="codeInput" type="password" autocomplete="current-password" required placeholder="Donné dans le groupe WhatsApp"></label>
+      <div class="err" id="codeErr" role="alert"></div>
+      <button class="btn primary" type="submit" id="codeBtn">Entrer</button>
+    </form>
+    <div id="pickBox" hidden>
+      <div class="sec-t">Qui es-tu ?</div>
+      <div class="pick" id="pickList"></div>
+      <button class="link" type="button" id="pickBack">← Changer de code</button>
+    </div>
+    <p class="fine">Le téléphone retient ton choix. Seuls ton prénom et tes réponses sont enregistrés (voir <a href="/confidentialite.html">Confidentialité</a>).</p>
+  </div>
+</section>
+
+<div id="app" hidden>
+<section class="hero"><div class="wrap">
+  <div class="eyebrow" id="heroEyebrow">Team Cyclisme · Saison 2027</div>
+  <h1 class="disp" id="heroTitle">Qui roule<br><em>où ce week-end ?</em></h1>
+  <p>Le calendrier commun de la team. Ajoute une course, dis si tu y vas, propose ou cherche une place en voiture.</p>
+  <div class="actions">
+    <button type="button" class="btn primary" id="addBtn">+ Ajouter une course</button>
+    <button type="button" class="btn" id="weekBtn">Message du lundi</button>
+    <button type="button" class="btn ghost" id="trashBtn">Corbeille</button>
+  </div>
+  <div class="stats">
+    <div><b id="stCount">–</b><span>Courses à venir</span></div>
+    <div><b id="stNext">–</b><span id="stNextL">Prochaine course</span></div>
+    <div><b id="stMine">–</b><span>Où je suis partant</span></div>
+  </div>
+  <div class="me">Connecté : <b id="meName">–</b> <button type="button" class="link" id="logoutBtn">Changer de profil</button></div>
+</div></section>
+
+<main class="wrap">
+  <div class="notice" id="notice" role="status"></div>
+  <div class="layout">
+    <section>
+      <div class="calhead">
+        <div><div class="eyebrow" id="calYear"></div><h2 class="disp" id="calMonth">—</h2></div>
+        <div class="mnav"><button type="button" id="prev" aria-label="Mois précédent">←</button><button type="button" class="today" id="todayBtn">Aujourd'hui</button><button type="button" id="next" aria-label="Mois suivant">→</button></div>
+      </div>
+      <div class="grid" id="grid"></div>
+      <div class="legend"><span><i class="lg-velo"></i>Vélo</span><span><i class="lg-trail"></i>Trail</span><span><i class="lg-dl"></i>Clôture inscriptions</span><span><i class="lg-me"></i>J'y suis</span></div>
+    </section>
+    <aside class="side">
+      <div class="eyebrow">Les prochaines</div>
+      <h3 class="disp">À venir</h3>
+      <div class="list" id="list"><div class="empty"><b>Chargement…</b>Connexion au calendrier.</div></div>
+    </aside>
+  </div>
+</main>
+</div>
+
+<!-- Fiche course (panneau latéral) -->
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Fiche course"></aside>
+
+<!-- Formulaire course -->
+<div class="modal" id="formModal" role="dialog" aria-modal="true" aria-labelledby="formTitle">
+  <form class="card" id="raceForm" novalidate>
+    <div class="eyebrow" id="formEyebrow">Nouvelle course</div>
+    <h2 class="disp" id="formTitle">Ajouter une course</h2>
+    <div class="form">
+      <div class="full"><div class="sec-t">Pôle</div><div class="seg" id="fDisc"><button type="button" data-v="velo">Vélo</button><button type="button" data-v="trail">Trail</button></div></div>
+      <label class="full">Nom de la course *<input id="fName" maxlength="80" placeholder="Ex. Grand Prix de Plouzané"></label>
+      <label>Date *<input type="date" id="fDate"></label>
+      <label>Fin (si plusieurs jours)<input type="date" id="fEnd"></label>
+      <label>Lieu<input id="fPlace" maxlength="80" placeholder="Ville (29)"></label>
+      <label>Heure de départ<input type="time" id="fTime"></label>
+      <label class="full">Catégorie / format<input id="fCat" maxlength="80" placeholder="Open 2-3 · 95 km"></label>
+      <label>Clôture des inscriptions<input type="date" id="fDeadline"></label>
+      <label>Lien d'inscription<input id="fUrl" maxlength="300" inputmode="url" placeholder="https://…"></label>
+      <label class="check"><input type="checkbox" id="fTeam">Engagement en équipe</label>
+      <label>Coureurs mini (équipe)<input type="number" id="fTeamMin" min="1" max="30" placeholder="Ex. 4"></label>
+      <label class="check"><input type="checkbox" id="fStaff">Staff nécessaire</label>
+      <label>Rôles staff<input id="fStaffRoles" maxlength="120" placeholder="Voiture, ravito, mécano…"></label>
+      <label class="full">Infos utiles<textarea id="fNotes" maxlength="1000" placeholder="Parcours, objectif de la team, rendez-vous…"></textarea><small class="hint">Pas d'information personnelle (santé, téléphone, adresse).</small></label>
+    </div>
+    <div class="err" id="fErr" role="alert"></div>
+    <div class="foot"><button type="button" class="btn" data-close>Annuler</button><button type="button" class="btn" id="fForce" hidden>Ajouter quand même</button><button type="submit" class="btn primary" id="fSave">Enregistrer</button></div>
+  </form>
+</div>
+
+<!-- Message du lundi -->
+<div class="modal" id="weekModal" role="dialog" aria-modal="true" aria-labelledby="weekTitle">
+  <div class="card">
+    <div class="eyebrow">À poster dans le groupe</div>
+    <h2 class="disp" id="weekTitle">Message du lundi</h2>
+    <p class="meta">Récap des 14 prochains jours. Copie-le dans le groupe WhatsApp, puis lance le sondage.</p>
+    <textarea id="weekText" readonly></textarea>
+    <div class="foot"><button type="button" class="btn" data-close>Fermer</button><a class="btn" id="waLink" href="#" target="_blank" rel="noopener">Ouvrir WhatsApp</a><button type="button" class="btn primary" id="copyWeek">Copier</button></div>
+  </div>
+</div>
+
+<!-- Corbeille -->
+<div class="modal" id="trashModal" role="dialog" aria-modal="true" aria-labelledby="trashTitle">
+  <div class="card">
+    <div class="eyebrow">Supprimées il y a moins de 30 jours</div>
+    <h2 class="disp" id="trashTitle">Corbeille</h2>
+    <div class="list" id="trashList"></div>
+    <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>
