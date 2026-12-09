@@ -16,10 +16,12 @@
 <meta name="apple-mobile-web-app-title" content="SMAL &amp; CO">
 <link rel="preload" href="fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/calendrier.css">
+<script src="assets/vendor/supabase-2.120.0.js" defer></script>
 <script src="assets/calendrier.js" defer></script>
 <!--
-  Calendrier des courses SMAL & CO (réservé aux membres, code team).
-  Toute la logique est dans assets/calendrier.js ; les données viennent de /api/calendrier.
+  Calendrier des courses SMAL & CO (réservé aux membres, comptes individuels).
+  Toute la logique est dans assets/calendrier.js ; les données sont dans Supabase
+  (bibliothèque officielle copiée dans assets/vendor/, réglages publics sur /api/config).
   Aucun script dans cette page (règle CSP du site) : uniquement des fichiers du site.
 -->
 </head>
@@ -57,17 +59,43 @@
     <!-- Panneau « verre dépoli » centré sous la carte choisie (les deux autres cartes sont masquées) -->
     <div class="gate-panel" id="gatePanel" hidden>
       <button class="link gate-back" type="button" id="gateBack">← Changer de calendrier</button>
-      <form id="codeForm" novalidate>
-        <label>Code team<input id="codeInput" type="password" autocomplete="current-password" required placeholder="Donné dans le groupe WhatsApp"></label>
-        <div class="err" id="codeErr" role="alert"></div>
-        <button class="btn primary" type="submit" id="codeBtn">Entrer</button>
+      <!-- Connexion personnelle (Supabase) : un seul formulaire visible à la fois -->
+      <form id="loginForm" data-panel="login" novalidate>
+        <label>Adresse e-mail<input id="loginEmail" type="email" autocomplete="username" inputmode="email" maxlength="200" required></label>
+        <label>Mot de passe<input id="loginPass" type="password" autocomplete="current-password" required></label>
+        <div class="err" id="loginErr" role="alert"></div>
+        <button class="btn primary" type="submit" id="loginBtn">Se connecter</button>
+        <div class="gate-links"><button class="link" type="button" data-show="forgot">Mot de passe oublié ?</button><button class="link" type="button" data-show="request">Demander une invitation</button></div>
       </form>
-      <div id="pickBox" hidden>
-        <div class="sec-t">Qui es-tu ?</div>
-        <div class="pick" id="pickList"></div>
-        <button class="link" type="button" id="pickBack">← Changer de code</button>
+      <form id="forgotForm" data-panel="forgot" hidden novalidate>
+        <div class="sec-t">Mot de passe oublié</div>
+        <label>Adresse e-mail<input id="forgotEmail" type="email" autocomplete="username" inputmode="email" maxlength="200" required></label>
+        <div class="err" id="forgotErr" role="alert"></div>
+        <button class="btn primary" type="submit" id="forgotBtn">Recevoir le lien par e-mail</button>
+        <button class="link" type="button" data-show="login">← Retour</button>
+      </form>
+      <form id="passForm" data-panel="pass" hidden novalidate>
+        <div class="sec-t">Bienvenue ! Choisis ton mot de passe</div>
+        <label>Nouveau mot de passe (8 caractères minimum)<input id="newPass" type="password" autocomplete="new-password" minlength="8" required></label>
+        <div class="err" id="passErr" role="alert"></div>
+        <button class="btn primary" type="submit" id="passBtn">Enregistrer et entrer</button>
+      </form>
+      <form id="requestForm" data-panel="request" hidden novalidate>
+        <div class="sec-t">Demander une invitation</div>
+        <label>Prénom *<input id="rFirst" autocomplete="given-name" maxlength="40" required></label>
+        <label>Nom<input id="rLast" autocomplete="family-name" maxlength="60"></label>
+        <label>Adresse e-mail *<input id="rEmail" type="email" autocomplete="email" inputmode="email" maxlength="200" required></label>
+        <label>Un mot pour le bureau<textarea id="rMsg" maxlength="500" placeholder="Vélo, trail, depuis quand tu cours avec nous…"></textarea></label>
+        <label class="trap" aria-hidden="true">Ne pas remplir<input id="rWebsite" tabindex="-1" autocomplete="off"></label>
+        <div class="err" id="requestErr" role="alert"></div>
+        <button class="btn primary" type="submit" id="requestBtn">Envoyer la demande</button>
+        <button class="link" type="button" data-show="login">← Retour</button>
+      </form>
+      <div id="statusBox" data-panel="status" hidden>
+        <p id="statusMsg" role="status"></p>
+        <button class="link" type="button" id="statusOut">Se déconnecter</button>
       </div>
-      <p class="fine">Le téléphone retient ton choix. Seuls ton prénom et tes réponses sont enregistrés (voir <a href="/confidentialite.html">Confidentialité</a>).</p>
+      <p class="fine">Connexion personnelle : ton adresse e-mail sert seulement à te connecter, elle n'est jamais affichée aux autres membres (voir <a href="/confidentialite.html">Confidentialité</a>).</p>
     </div>
     <button type="button" class="install-link" data-install hidden><span aria-hidden="true">⤓</span>Installer l'appli</button>
   </div>
@@ -82,13 +110,14 @@
     <button type="button" class="btn primary" id="addBtn">+ Ajouter une course</button>
     <button type="button" class="btn" id="weekBtn">Message du lundi</button>
     <button type="button" class="btn ghost" id="trashBtn">Corbeille</button>
+    <button type="button" class="btn ghost" id="adminBtn" hidden>Membres</button>
   </div>
   <div class="stats">
     <div><b id="stCount">–</b><span>Courses à venir</span></div>
     <div><b id="stNext">–</b><span id="stNextL">Prochaine course</span></div>
     <div><b id="stMine">–</b><span>Où je suis partant</span></div>
   </div>
-  <div class="me">Connecté : <b id="meName">–</b> <button type="button" class="link" id="logoutBtn">Changer de profil</button><span data-install hidden> · <button type="button" class="link">Installer l'appli</button></span></div>
+  <div class="me">Connecté : <b id="meName">–</b> <button type="button" class="link" id="logoutBtn">Se déconnecter</button><span data-install hidden> · <button type="button" class="link">Installer l'appli</button></span></div>
 </div></section>
 
 <main class="wrap">
@@ -164,6 +193,27 @@
     <div class="eyebrow">Supprimées il y a moins de 30 jours</div>
     <h2 class="disp" id="trashTitle">Corbeille</h2>
     <div class="list" id="trashList"></div>
+    <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
+  </div>
+</div>
+
+<!-- Administration : invitations, demandes, comptes (bouton visible pour les admins ; la base vérifie de son côté) -->
+<div class="modal" id="adminModal" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+  <div class="card">
+    <div class="eyebrow">Administration</div>
+    <h2 class="disp" id="adminTitle">Membres</h2>
+    <form class="form" id="inviteForm" novalidate>
+      <div class="full sec-t">Inviter un membre</div>
+      <label>Prénom *<input id="iFirst" maxlength="40"></label>
+      <label>Nom<input id="iLast" maxlength="60"></label>
+      <label class="full">Adresse e-mail *<input id="iEmail" type="email" inputmode="email" maxlength="200"></label>
+      <div class="err full" id="iErr" role="alert"></div>
+      <div class="full"><button class="btn primary" type="submit" id="iBtn">Envoyer l'invitation</button></div>
+    </form>
+    <div class="sec-t admin-sec">Demandes d'inscription</div>
+    <div class="list" id="reqList"></div>
+    <div class="sec-t admin-sec">Comptes</div>
+    <div class="list" id="memberList"></div>
     <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
   </div>
 </div>

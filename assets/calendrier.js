@@ -1,14 +1,16 @@
 /* =====================================================================
    SMAL & CO · Calendrier des courses (page calendrier.html)
    ---------------------------------------------------------------------
-   Rôle : afficher le calendrier partagé et envoyer les actions des
-   coureurs à l'API /api/calendrier (fonction Cloudflare + base D1).
+   Rôle : afficher le calendrier partagé et enregistrer les actions des
+   membres dans la base Supabase (comptes individuels). Les règles de
+   sécurité sont appliquées par la base elle-même (RLS) : ce fichier
+   ne fait que l'affichage.
 
    Organisation du fichier :
      1. Outils (dates, création d'éléments HTML sans innerHTML)
-     2. Mémoire du téléphone (code team + prénom choisi)
-     3. Appels à l'API
-     4. Écran de connexion
+     2. Connexion à Supabase
+     3. Lecture / écriture des données (mêmes formes qu'avant pour l'affichage)
+     4. Écran de connexion, mot de passe, demande d'invitation
      5. Calculs sur les données (partants, badges…)
      6. Affichage : en-tête, grille du mois, liste, fiche course
      7. Formulaire course, corbeille, message du lundi
@@ -24,8 +26,7 @@
   /* -------------------------------------------------------------------
      1. OUTILS
      ----------------------------------------------------------------- */
-  var API = '/api/calendrier';
-  var STORE = 'smal-calendrier-v1';
+  var OLD_STORE = 'smal-calendrier-v1'; // ancien stockage (code team) : effacé au démarrage
   var MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   var DOW = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
   var COLOR = { velo: 'var(--velo)', trail: 'var(--trail)' };
@@ -71,29 +72,123 @@
   function notice(msg) { var n = $('#notice'); n.textContent = msg || ''; n.classList.toggle('on', !!msg); }
 
   /* -------------------------------------------------------------------
-     2. MÉMOIRE DU TÉLÉPHONE
-     On garde le code team, le pôle et le prénom choisi dans le
-     navigateur (localStorage). Aucun cookie, rien d'autre.
+     2. CONNEXION À SUPABASE
+     Adresse et clé PUBLIQUE lues sur /api/config (projet de test sur les
+     aperçus, vrai projet en production). La session (jeton) est gardée
+     par la bibliothèque Supabase dans le navigateur ; aucun cookie.
      ----------------------------------------------------------------- */
-  var session = null;
-  try { session = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { session = null; }
-  function saveSession(s) { session = s; try { localStorage.setItem(STORE, JSON.stringify(s)); } catch (e) {} }
-  function clearSession() { session = null; try { localStorage.removeItem(STORE); } catch (e) {} }
+  var sb = null;
+  var session = null; // { membre: id du compte, prenom, pole } une fois connecté et actif
+  try { localStorage.removeItem(OLD_STORE); } catch (e) {}
+  function err(msg, status) { var e = new Error(msg); e.status = status; return e; }
+  // Erreur de la base -> message lisible + code (401 session, 403 refusé, 409 conflit).
+  function chk(r) {
+    if (!r.error) return r.data;
+    var e = r.error, c = String(e.code || '');
+    console.error(e);
+    if (/fetch|network/i.test(e.message || '')) throw err('Pas de connexion. Vérifie ton réseau.', 0);
+    if (c === 'PGRST301' || c === 'PGRST303' || /JWT/i.test(e.message || '')) throw err('Session expirée : reconnecte-toi.', 401);
+    if (c === '42501') throw err(e.message && /administrateur|créateur/.test(e.message) ? e.message : 'Action non autorisée.', 403);
+    if (c === '23505') throw err('Cet élément existe déjà.', 409);
+    if (c === '23514' || c === '22P02' || c === '22007') throw err('Donnée refusée : vérifie les dates, les liens (https://) et la longueur des textes.', 400);
+    throw err('Erreur serveur, réessaie dans un instant.', 500);
+  }
 
   /* -------------------------------------------------------------------
-     3. APPELS À L'API
-     Toutes les actions passent par api('nom', {paramètres}).
+     3. DONNÉES
+     api('list' | 'saveCourse' | 'deleteCourse' | 'restoreCourse' | 'respond')
+     renvoie les mêmes formes qu'avant : l'affichage ne change pas.
      ----------------------------------------------------------------- */
-  function api(action, params, codeOverride) {
-    var body = { action: action, code: codeOverride || (session && session.code), membre: session && session.membre, ...(params || {}) };
-    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' })
-      .then(function (r) {
-        return r.json().catch(function () { return { ok: false, error: 'Réponse illisible du serveur.' }; }).then(function (d) {
-          if (d.ok) return d;
-          var err = new Error(d.error || 'Erreur inconnue.'); err.status = r.status; throw err;
-        });
-      }, function () { throw new Error('Pas de connexion. Vérifie ton réseau.'); });
+  function normalize(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, ''); }
+  function fromRow(e, name, reps) {
+    return {
+      id: e.id, legacy_id: e.legacy_id, pole: e.pole, nom: e.title, date_debut: e.event_date, date_fin: e.end_date,
+      lieu: e.location, heure_depart: e.start_time ? e.start_time.slice(0, 5) : null, categorie: e.category,
+      cloture_inscriptions: e.registration_deadline, lien_inscription: e.registration_url,
+      engagement_equipe: e.team_entry, min_coureurs: e.min_riders || 0, staff_requis: e.staff_needed, roles_staff: e.staff_roles,
+      infos: e.description, created_by: e.created_by, cree_par: name[e.created_by] || e.legacy_creator,
+      modifie_par: name[e.updated_by], modifie_le: e.updated_at, reponses: reps
+    };
   }
+  function toRow(c) {
+    return {
+      pole: c.pole, title: c.nom, event_date: c.date_debut, end_date: c.date_fin || null, start_time: c.heure_depart || null,
+      location: c.lieu || null, category: c.categorie || null, registration_deadline: c.cloture_inscriptions || null,
+      registration_url: c.lien_inscription || null, team_entry: !!c.engagement_equipe,
+      min_riders: c.engagement_equipe ? Math.max(1, Math.min(30, c.min_coureurs || 1)) : null,
+      staff_needed: !!c.staff_requis, staff_roles: c.staff_requis ? (c.roles_staff || null) : null, description: c.infos || null
+    };
+  }
+  var ACTIONS = {
+    list: function () {
+      return Promise.all([
+        sb.from('events').select('*').order('event_date'),
+        sb.from('event_participants').select('*'),
+        sb.from('profiles').select('id, first_name, account_status')
+      ]).then(function (r) {
+        var events = chk(r[0]), parts = chk(r[1]), profiles = chk(r[2]);
+        var name = {}; profiles.forEach(function (p) { name[p.id] = p.first_name; });
+        var by = {};
+        parts.forEach(function (x) {
+          (by[x.event_id] = by[x.event_id] || []).push({
+            course_id: x.event_id, membre_id: x.user_id, prenom: name[x.user_id] || '?', statut: x.status,
+            dispo_staff: x.staff_available, covoit: x.carpool, covoit_places: x.carpool_seats, covoit_ville: x.carpool_city
+          });
+        });
+        var limit = Date.now() - 30 * 864e5, courses = [], corbeille = [];
+        events.forEach(function (e) {
+          if (!e.deleted_at) courses.push(fromRow(e, name, by[e.id] || []));
+          // shortcut: la corbeille n'affiche que 30 jours ; la purge définitive en base viendra avec les tâches planifiées.
+          else if (Date.parse(e.deleted_at) > limit) corbeille.push({ id: e.id, nom: e.title, date_debut: e.event_date, supprime_par: name[e.deleted_by] || '?', supprime_le: e.deleted_at, created_by: e.created_by });
+        });
+        return {
+          courses: courses, corbeille: corbeille, moi: session.membre,
+          membres: profiles.filter(function (p) { return p.account_status === 'active'; }).map(function (p) { return { id: p.id, prenom: p.first_name }; })
+        };
+      });
+    },
+    saveCourse: function (p) {
+      var c = p.course, row = toRow(c);
+      var saved = function (e) { return { course: { id: e.id, date_debut: e.event_date, pole: e.pole } }; };
+      if (!c.id) {
+        // Garde-fou doublon : même nom (sans accents ni espaces) à la même date.
+        var dup = p.forcer ? Promise.resolve([]) : sb.from('events').select('title').eq('event_date', row.event_date).is('deleted_at', null).then(chk);
+        return dup.then(function (list) {
+          var d = list.find(function (x) { return normalize(x.title) === normalize(row.title); });
+          if (d) throw err('Cette course existe déjà à cette date (' + d.title + ').', 409);
+          return sb.from('events').insert(row).select('id, event_date, pole').single().then(chk);
+        }).then(saved);
+      }
+      // Contrôle de version : refusé si quelqu'un a modifié la course depuis son ouverture.
+      var q = sb.from('events').update(row).eq('id', c.id);
+      if (p.version) q = q.eq('updated_at', p.version);
+      return q.select('id, event_date, pole').then(chk).then(function (rows) {
+        if (!rows.length) throw err('Modification refusée : la course vient d\'être modifiée par quelqu\'un d\'autre (recharge), ou seuls son créateur et les admins peuvent la modifier.', 403);
+        return saved(rows[0]);
+      });
+    },
+    deleteCourse: function (p) {
+      return sb.from('events').update({ deleted_at: new Date().toISOString() }).eq('id', p.id).is('deleted_at', null).select('id').then(chk)
+        .then(function (rows) { if (!rows.length) throw err('Seuls le créateur de la course et les admins peuvent la supprimer.', 403); return { id: p.id }; });
+    },
+    restoreCourse: function (p) {
+      return sb.from('events').update({ deleted_at: null }).eq('id', p.id).select('id').then(chk)
+        .then(function (rows) { if (!rows.length) throw err('Seuls le créateur de la course et les admins peuvent la restaurer.', 403); return { id: p.id }; });
+    },
+    respond: function (p) {
+      var r = p.reponse, cv = r.statut === 'pas-dispo' ? '' : (r.covoit || '');
+      return sb.from('event_participants').upsert({
+        event_id: p.course_id, user_id: session.membre, status: r.statut, staff_available: !!r.dispo_staff, carpool: cv,
+        carpool_seats: cv === 'propose' ? Math.max(1, Math.min(8, Number(r.covoit_places) || 1)) : 0,
+        carpool_city: cv ? (String(r.covoit_ville || '').trim().slice(0, 40) || null) : null
+      }, { onConflict: 'event_id,user_id' }).then(chk);
+    }
+  };
+  function api(action, params) {
+    if (!sb || !session) return Promise.reject(err('Connexion requise.', 401));
+    return ACTIONS[action](params || {});
+  }
+  function canEdit(c) { return st.admin || (c.created_by && c.created_by === st.moi); }
 
   /* -------------------------------------------------------------------
      ÉTAT DE LA PAGE
@@ -101,20 +196,22 @@
   var st = {
     disc: 'velo',                                   // onglet : velo, trail ou all
     month: new Date(today().getFullYear(), today().getMonth(), 1),
-    courses: [], corbeille: [], membres: [], moi: null,
+    courses: [], corbeille: [], membres: [], moi: null, admin: false,
     ready: false, open: null, edit: null, covoitDraft: null
   };
 
   /* -------------------------------------------------------------------
      4. ÉCRAN DE CONNEXION
      ----------------------------------------------------------------- */
-  var pendingCode = null;
   var gateView = null; // carte choisie : velo, trail ou all (vue ouverte après connexion)
-  function showGate() {
+  function showPanel(name) {
+    document.querySelectorAll('#gatePanel [data-panel]').forEach(function (el) { el.hidden = el.dataset.panel !== name; });
+    document.querySelectorAll('#gatePanel .err').forEach(function (el) { el.textContent = ''; });
+  }
+  function showGate(panel) {
     $('#app').hidden = true; $('#gate').hidden = false;
-    $('#codeForm').hidden = false; $('#pickBox').hidden = true;
-    $('#codeErr').textContent = ''; $('#codeInput').value = '';
-    pickView(null);
+    showPanel(panel || 'login');
+    if (panel) pickView(gateView || 'all'); else pickView(null);
   }
   // Étape 1 : choix d'une carte. Les deux autres s'effacent, puis la carte et le code se centrent.
   var focusT = null;
@@ -129,41 +226,126 @@
     focusT = setTimeout(function () {
       g.classList.remove('leaving'); g.classList.add('focus'); $('#gatePanel').hidden = false;
       window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
-      if (!$('#codeForm').hidden) $('#codeInput').focus({ preventScroll: true });
+      if (!$('#loginForm').hidden) $('#loginEmail').focus({ preventScroll: true });
     }, calm ? 0 : 280);
   }
   $('#poles').addEventListener('click', function (e) { var b = e.target.closest('.pole'); if (b) pickView(b.dataset.v); });
   function showApp() { $('#gate').hidden = true; $('#app').hidden = false; }
 
-  $('#codeForm').addEventListener('submit', function (e) {
+  // Connexion, puis profil : seul un compte « actif » entre dans le calendrier.
+  function busy(btn, on) { $(btn).disabled = on; }
+  $('#loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    var code = $('#codeInput').value.trim();
-    if (!code) { $('#codeErr').textContent = 'Tape le code team.'; return; }
-    $('#codeBtn').disabled = true; $('#codeErr').textContent = '';
-    api('init', {}, code).then(function (d) {
-      pendingCode = { code: code, pole: d.pole };
-      document.body.dataset.disc = d.pole;
-      fill($('#pickList'), d.membres.map(function (m) {
-        return h('button', { type: 'button', onclick: function () { choose(m); } }, m.prenom);
-      }));
-      $('#codeForm').hidden = true; $('#pickBox').hidden = false;
-    }).catch(function (err) { $('#codeErr').textContent = err.message; })
-      .then(function () { $('#codeBtn').disabled = false; });
+    var email = $('#loginEmail').value.trim(), pass = $('#loginPass').value;
+    if (!email || !pass) { $('#loginErr').textContent = 'Indique ton adresse e-mail et ton mot de passe.'; return; }
+    if (!sb) { $('#loginErr').textContent = 'Service indisponible, recharge la page.'; return; }
+    busy('#loginBtn', true); $('#loginErr').textContent = '';
+    sb.auth.signInWithPassword({ email: email, password: pass }).then(function (r) {
+      if (r.error) {
+        var m = r.error.message || '';
+        throw err(/invalid login/i.test(m) ? 'Adresse ou mot de passe incorrect.'
+          : /not confirmed/i.test(m) ? 'Adresse pas encore confirmée : ouvre d\'abord l\'e-mail d\'invitation.'
+          : r.error.status === 429 ? 'Trop d\'essais : réessaie dans quelques minutes.'
+          : /fetch|network/i.test(m) ? 'Pas de connexion. Vérifie ton réseau.' : 'Connexion impossible, réessaie.');
+      }
+      $('#loginPass').value = '';
+      return afterLogin();
+    }).catch(function (e2) { $('#loginErr').textContent = e2.message; })
+      .then(function () { busy('#loginBtn', false); });
   });
-  function choose(m) {
-    saveSession({ code: pendingCode.code, pole: pendingCode.pole, membre: m.id, prenom: m.prenom });
-    // Vue = carte choisie (« Les deux » ouvre Tout), sinon le pôle du code.
-    var v = gateView || pendingCode.pole; pendingCode = null;
-    history.replaceState(null, '', '#' + v);
-    showApp(); applyHash(); load();
+  $('#forgotForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = $('#forgotEmail').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('#forgotErr').textContent = 'Adresse e-mail invalide.'; return; }
+    busy('#forgotBtn', true);
+    sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/calendrier' }).then(function (r) {
+      if (r.error && r.error.status === 429) throw err('Trop de demandes : réessaie dans quelques minutes.');
+      // Même message que le compte existe ou non (on ne révèle pas qui est inscrit).
+      showPanel('login'); toast('Si un compte existe, un e-mail vient de partir');
+    }).catch(function (e2) { $('#forgotErr').textContent = e2.message; })
+      .then(function () { busy('#forgotBtn', false); });
+  });
+  // Après le lien d'invitation ou de mot de passe oublié : choisir son mot de passe.
+  $('#passForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pass = $('#newPass').value;
+    if (pass.length < 8) { $('#passErr').textContent = '8 caractères minimum.'; return; }
+    busy('#passBtn', true);
+    sb.auth.updateUser({ password: pass }).then(function (r) {
+      if (r.error) throw err(/should be different/i.test(r.error.message || '') ? 'Choisis un mot de passe différent de l\'ancien.' : /weak|short|least/i.test(r.error.message || '') ? 'Mot de passe trop faible : allonge-le.' : 'Enregistrement impossible : le lien a peut-être expiré, redemande-le.');
+      $('#newPass').value = ''; toast('Mot de passe enregistré');
+      if (location.hash) history.replaceState(null, '', location.pathname);
+      return afterLogin();
+    }).catch(function (e2) { $('#passErr').textContent = e2.message; })
+      .then(function () { busy('#passBtn', false); });
+  });
+  $('#requestForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var g = function (id) { return $(id).value.trim(); };
+    var d = { first_name: g('#rFirst'), last_name: g('#rLast'), email: g('#rEmail'), message: g('#rMsg'), website: g('#rWebsite') };
+    if (!d.first_name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) { $('#requestErr').textContent = 'Prénom et adresse e-mail valides obligatoires.'; return; }
+    busy('#requestBtn', true);
+    fetch('/api/inscription', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
+      .then(function (r) { return r.json(); }, function () { throw err('Pas de connexion. Vérifie ton réseau.'); })
+      .then(function (res) {
+        if (!res.ok) throw err(res.error || 'Demande impossible.');
+        ['#rFirst', '#rLast', '#rEmail', '#rMsg'].forEach(function (id) { $(id).value = ''; });
+        showPanel('login'); toast('Demande envoyée au bureau');
+      }).catch(function (e2) { $('#requestErr').textContent = e2.message; })
+      .then(function () { busy('#requestBtn', false); });
+  });
+  $('#gatePanel').addEventListener('click', function (e) { var b = e.target.closest('[data-show]'); if (b) showPanel(b.dataset.show); });
+
+  function afterLogin() {
+    return sb.auth.getUser().then(function (r) {
+      var u = r.data && r.data.user;
+      if (!u) throw err('Session expirée : reconnecte-toi.', 401);
+      return Promise.all([sb.from('profiles').select('first_name, account_status, primary_discipline').eq('id', u.id).single(), sb.rpc('is_admin')])
+        .then(function (res) {
+          var p = chk(res[0]);
+          if (p.account_status !== 'active') {
+            $('#statusMsg').textContent = p.account_status === 'suspended'
+              ? 'Ton compte est suspendu. Contacte le bureau de l\'association.'
+              : 'Ton compte attend la validation d\'un administrateur. Tu recevras l\'accès très vite.';
+            showGate('status'); return;
+          }
+          st.admin = chk(res[1]) === true; st.moi = u.id;
+          var pole = gateView && gateView !== 'all' ? gateView : (p.primary_discipline === 'trail' || p.primary_discipline === 'course' ? 'trail' : 'velo');
+          session = { membre: u.id, prenom: p.first_name, pole: pole };
+          $('#adminBtn').hidden = !st.admin;
+          if (gateView) history.replaceState(null, '', '#' + gateView);
+          showApp(); applyHash(); listen();
+          return load().then(applyHash);
+        });
+    });
   }
-  $('#pickBack').addEventListener('click', showGate);
+  function logout() {
+    session = null; st.ready = false; st.courses = []; st.admin = false;
+    if (channel) { sb.removeChannel(channel); channel = null; }
+    return sb.auth.signOut().catch(function () {}).then(function () { showGate(); });
+  }
+  $('#statusOut').addEventListener('click', logout);
+
+  // Temps réel : une course ou une réponse change ailleurs -> on recharge (regroupé).
+  var channel = null, rtTimer = null;
+  function listen() {
+    if (channel) return;
+    var soon = function () {
+      clearTimeout(rtTimer);
+      rtTimer = setTimeout(function () { if (!document.querySelector('.modal.on') && !st.covoitDraft) load(); }, 400);
+    };
+    channel = sb.channel('calendrier')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, soon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'event_participants' }, soon)
+      .subscribe();
+  }
+
   // Retour aux 3 cartes (efface aussi #velo/#trail/#all de l'adresse)
   $('#gateBack').addEventListener('click', function () {
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     showGate(); $('#poles .pole').focus();
   });
-  $('#logoutBtn').addEventListener('click', function () { clearSession(); showGate(); });
+  $('#logoutBtn').addEventListener('click', logout);
 
   /* -------------------------------------------------------------------
      CHARGEMENT DES DONNÉES (un seul appel pour tout l'écran)
@@ -176,7 +358,7 @@
       st.courses = d.courses; st.corbeille = d.corbeille; st.membres = d.membres; st.moi = d.moi;
       st.ready = true; notice(''); render();
     }).catch(function (err) {
-      if (err.status === 401 || err.status === 403) { clearSession(); showGate(); $('#codeErr').textContent = err.message; return; }
+      if (err.status === 401) { logout().then(function () { pickView(gateView || 'all'); $('#loginErr').textContent = err.message; }); return; }
       notice(err.message);
     }).then(function () { loading = null; });
     return loading;
@@ -190,7 +372,7 @@
       .sort(function (a, b) { return a.date_debut.localeCompare(b.date_debut); });
   }
   function upcoming() { var t = iso(today()); return visible().filter(function (c) { return (c.date_fin || c.date_debut) >= t; }); }
-  function course(id) { return st.courses.find(function (c) { return c.id === id; }); }
+  function course(id) { return st.courses.find(function (c) { return c.id === id || c.legacy_id === id; }); }
   function mine(c) { return c.reponses.find(function (r) { return r.membre_id === st.moi; }); }
   function going(c) { return c.reponses.filter(function (r) { return r.statut === 'partant' || r.statut === 'inscrit'; }); }
   function iGo(c) { var m = mine(c); return !!m && (m.statut === 'partant' || m.statut === 'inscrit'); }
@@ -353,10 +535,10 @@
         h('div', { class: 'links' },
           url ? h('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'S\'inscrire ↗') : null,
           h('a', { class: 'btn', href: gcalUrl(c), target: '_blank', rel: 'noopener noreferrer' }, '+ Mon agenda'),
-          h('button', { type: 'button', class: 'btn', 'data-edit': true }, 'Modifier'),
+          canEdit(c) ? h('button', { type: 'button', class: 'btn', 'data-edit': true }, 'Modifier') : null,
           h('button', { type: 'button', class: 'btn', 'data-share': true }, 'Copier le lien')),
         h('div', { class: 'meta' }, 'Ajoutée par ' + (c.cree_par || '?') + (c.modifie_par && c.modifie_par !== c.cree_par ? ' · modifiée par ' + c.modifie_par : '')),
-        h('button', { type: 'button', class: 'danger', 'data-del': true }, 'Supprimer la course')));
+        canEdit(c) ? h('button', { type: 'button', class: 'danger', 'data-del': true }, 'Supprimer la course') : null));
     dr.classList.add('on'); $('#scrim').classList.add('on'); dr.setAttribute('aria-hidden', 'false');
   }
 
@@ -449,7 +631,7 @@
     fill($('#trashList'), list.length ? list.map(function (t) {
       return h('div', { class: 'trow' },
         h('div', null, h('b', null, t.nom), h('div', { class: 'meta' }, fmt(t.date_debut, { day: 'numeric', month: 'long', year: 'numeric' }) + ' · supprimée par ' + t.supprime_par)),
-        h('button', { type: 'button', class: 'btn', onclick: function (e) { restore(t.id, e.currentTarget); } }, 'Restaurer'));
+        canEdit(t) ? h('button', { type: 'button', class: 'btn', onclick: function (e) { restore(t.id, e.currentTarget); } }, 'Restaurer') : null);
     }) : h('div', { class: 'empty' }, h('b', null, 'Corbeille vide'), 'Une course supprimée reste ici 30 jours, puis disparaît.'));
     $('#trashModal').classList.add('on');
   }
@@ -458,6 +640,70 @@
     api('restoreCourse', { id: id }).then(function () { toast('Course restaurée'); return load(); }).then(openTrash)
       .catch(function (err) { toast(err.message); btn.disabled = false; });
   }
+
+  /* -------------------------------------------------------------------
+     ADMINISTRATION : invitations, demandes d'inscription, comptes
+     Le bouton « Membres » n'apparaît qu'aux admins ; la base refuse de
+     toute façon ces actions à un simple membre (règles RLS).
+     ----------------------------------------------------------------- */
+  var ACCOUNT = { active: 'Actif', pending: 'En attente', suspended: 'Suspendu' };
+  function fullName(p) { return p.first_name + (p.last_name ? ' ' + p.last_name : ''); }
+  function adminDo(btn, query, ok) {
+    btn.disabled = true;
+    query.then(chk).then(function () { toast(ok); openAdmin(); }).catch(function (e) { toast(e.message); btn.disabled = false; });
+  }
+  function openAdmin() {
+    Promise.all([
+      sb.from('profiles').select('id, first_name, last_name, account_status').order('first_name'),
+      sb.from('user_roles').select('user_id'),
+      sb.from('membership_requests').select('id, email, first_name, last_name, message').eq('status', 'pending').order('created_at')
+    ]).then(function (r) {
+      var profiles = chk(r[0]), admins = chk(r[1]).map(function (x) { return x.user_id; }), reqs = chk(r[2]);
+      fill($('#reqList'), reqs.length ? reqs.map(function (q) {
+        return h('div', { class: 'trow' },
+          h('div', null, h('b', null, fullName(q)), h('div', { class: 'meta' }, q.email + (q.message ? ' · ' + q.message : ''))),
+          h('div', { class: 'links' },
+            h('button', { type: 'button', class: 'btn primary', onclick: function (e) { invite({ email: q.email, first_name: q.first_name, last_name: q.last_name || '', request_id: q.id }, e.currentTarget); } }, 'Inviter'),
+            h('button', { type: 'button', class: 'btn', onclick: function (e) {
+              adminDo(e.currentTarget, sb.from('membership_requests').update({ status: 'rejected', reviewed_at: new Date().toISOString(), reviewed_by: st.moi }).eq('id', q.id), 'Demande refusée');
+            } }, 'Refuser')));
+      }) : h('div', { class: 'meta' }, 'Aucune demande en attente.'));
+      fill($('#memberList'), profiles.map(function (p) {
+        var isAdmin = admins.indexOf(p.id) >= 0, me = p.id === st.moi, on = p.account_status === 'active';
+        return h('div', { class: 'trow' },
+          h('div', null, h('b', null, fullName(p)), h('div', { class: 'meta' }, ACCOUNT[p.account_status] + (isAdmin ? ' · Admin' : '') + (me ? ' · toi' : ''))),
+          me ? null : h('div', { class: 'links' }, // pas d'action sur soi-même (on ne peut pas se retirer le dernier rôle admin par erreur)
+            h('button', { type: 'button', class: 'btn', onclick: function (e) {
+              adminDo(e.currentTarget, sb.from('profiles').update({ account_status: on ? 'suspended' : 'active' }).eq('id', p.id), on ? 'Compte suspendu' : 'Compte activé');
+            } }, on ? 'Suspendre' : 'Activer'),
+            h('button', { type: 'button', class: 'btn', onclick: function (e) {
+              adminDo(e.currentTarget, isAdmin ? sb.from('user_roles').delete().eq('user_id', p.id) : sb.from('user_roles').insert({ user_id: p.id, granted_by: st.moi }), isAdmin ? 'Rôle admin retiré' : 'Nommé admin');
+            } }, isAdmin ? 'Retirer admin' : 'Nommer admin')));
+      }));
+      $('#adminModal').classList.add('on');
+    }).catch(function (e) { toast(e.message); });
+  }
+  // L'invitation passe par /api/admin (clé secrète côté serveur), avec le jeton de l'admin connecté.
+  function invite(d, btn) {
+    btn.disabled = true;
+    return sb.auth.getSession().then(function (r) {
+      var s = r.data.session; if (!s) throw err('Session expirée : reconnecte-toi.', 401);
+      return fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token }, body: JSON.stringify(Object.assign({ action: 'invite' }, d)) })
+        .then(function (res) { return res.json(); }, function () { throw err('Pas de connexion. Vérifie ton réseau.'); });
+    }).then(function (res) {
+      if (!res.ok) throw err(res.error || 'Invitation impossible.');
+      toast('Invitation envoyée à ' + d.email); openAdmin(); return true;
+    }).catch(function (e) { toast(e.message); return false; })
+      .then(function (ok) { btn.disabled = false; return ok; });
+  }
+  $('#inviteForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var d = { first_name: $('#iFirst').value.trim(), last_name: $('#iLast').value.trim(), email: $('#iEmail').value.trim() };
+    if (!d.first_name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) { $('#iErr').textContent = 'Prénom et adresse e-mail valides obligatoires.'; return; }
+    $('#iErr').textContent = '';
+    invite(d, $('#iBtn')).then(function (ok) { if (ok) ['#iFirst', '#iLast', '#iEmail'].forEach(function (id) { $(id).value = ''; }); });
+  });
+  $('#adminBtn').addEventListener('click', openAdmin);
 
   /* -------------------------------------------------------------------
      MESSAGE DU LUNDI (14 prochains jours)
@@ -509,7 +755,7 @@
   document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { location.hash = b.dataset.d; }); });
   function applyHash() {
     var hsh = location.hash.slice(1);
-    var mc = /^course=(c_[a-f0-9]+)$/.exec(hsh);
+    var mc = /^course=([0-9a-f-]{36}|c_[a-f0-9]+)$/.exec(hsh);
     if (mc) { st.open = mc[1]; var c = course(mc[1]); if (c && st.disc !== 'all' && c.pole !== st.disc) st.disc = c.pole; }
     else if (['velo', 'trail', 'all'].indexOf(hsh) >= 0) st.disc = hsh;
     else if (session && !st.ready) st.disc = session.pole;
@@ -600,8 +846,29 @@
   /* -------------------------------------------------------------------
      DÉMARRAGE
      ----------------------------------------------------------------- */
-  if (session) { showApp(); applyHash(); load().then(applyHash); }
-  else { showGate(); gateHash(); }
+  // Lien reçu par e-mail : invitation ou mot de passe oublié (#…type=invite|recovery), ou lien expiré (#error=…).
+  var authHash = /(?:^|[#&])type=(invite|recovery)(?:&|$)/.exec(location.hash);
+  var authError = /error_description=([^&]+)/.exec(location.hash);
+  fetch('/api/config', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (cfg) {
+    if (!cfg.ok) throw err(cfg.error);
+    sb = supabase.createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'implicit', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    sb.auth.onAuthStateChange(function (ev) {
+      if (ev === 'PASSWORD_RECOVERY') showGate('pass');
+      if (ev === 'SIGNED_OUT' && session) { session = null; showGate(); }
+    });
+    return sb.auth.getSession();
+  }).then(function (r) {
+    var s = r.data.session;
+    if (s && authHash) { showGate('pass'); return; }
+    if (s) return afterLogin().catch(function (e) { showGate(); pickView('all'); $('#loginErr').textContent = e.message; });
+    showGate(); gateHash();
+    if (authError) {
+      history.replaceState(null, '', location.pathname);
+      pickView('all'); $('#loginErr').textContent = 'Ce lien a expiré ou a déjà servi. Demande un nouveau lien (« Mot de passe oublié ? ») ou une nouvelle invitation.';
+    }
+  }).catch(function () {
+    showGate(); pickView('all'); $('#loginErr').textContent = 'Le calendrier est momentanément indisponible. Réessaie dans un instant.';
+  });
   // Lien direct #velo / #trail / #all (ou onglet du haut) avant connexion : la carte correspondante est choisie.
   function gateHash() { var hv = location.hash.slice(1); if (!session && ['velo', 'trail', 'all'].indexOf(hv) >= 0) pickView(hv); }
   window.addEventListener('hashchange', gateHash);

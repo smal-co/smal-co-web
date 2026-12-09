@@ -110,6 +110,11 @@ a{color:inherit}
 .pick button{padding:12px 10px;border:1px solid var(--line);font-weight:600;text-align:left}
 .pick button:hover{border-color:var(--acc);background:var(--raised)}
 .fine{margin-top:18px;font-size:12px;color:var(--muted)}
+/* Connexion personnelle : liens sous le formulaire, champ piège anti-robot invisible */
+.gate-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px}
+.trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+#statusBox p{margin:0 0 12px;line-height:1.5}
+.admin-sec{margin-top:24px}
 /* Bouton « Installer l'appli » : petite pastille en verre, discrète */
 .install-link{display:inline-flex;align-items:center;gap:8px;margin-top:24px;padding:9px 14px;border:1px solid rgba(255,255,255,.15);border-radius:999px;background:rgba(255,255,255,.05);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font:600 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);transition:color .2s,border-color .2s}
 .install-link:hover{color:var(--text);border-color:rgba(255,255,255,.35)}
