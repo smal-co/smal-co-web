@@ -117,7 +117,11 @@ a{color:inherit}
 .steps svg{vertical-align:-4px;color:var(--acc)}
 
 /* --- 6. En-tête de page --- */
-.hero{padding:clamp(36px,6vw,80px) 0 clamp(26px,4vw,40px);border-bottom:1px solid var(--line);position:relative;overflow:hidden}
+.hero{padding:clamp(36px,6vw,80px) 0 clamp(26px,4vw,40px);border-bottom:1px solid var(--line);position:relative;overflow:hidden;isolation:isolate}
+/* Photo de fond selon la vue : très fondue (≈14 %), désaturée, qui disparaît dans le noir sur les bords et vers le bas. Vue « Tout » : fond uni. */
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:center 40%/cover no-repeat;opacity:0;filter:grayscale(.4) brightness(.85);transition:opacity .5s var(--ease);pointer-events:none;-webkit-mask-image:radial-gradient(ellipse 80% 95% at 65% 25%,#000 30%,transparent 100%);mask-image:radial-gradient(ellipse 80% 95% at 65% 25%,#000 30%,transparent 100%)}
+body[data-view=velo] .hero::before{background-image:url(../img/calendrier/fond-velo.webp);opacity:.14}
+body[data-view=trail] .hero::before{background-image:url(../img/calendrier/fond-trail.webp);opacity:.14}
 .hero::after{content:"";position:absolute;right:-10%;top:-40%;width:60%;height:180%;background:radial-gradient(closest-side,color-mix(in srgb,var(--acc) 22%,transparent),transparent);pointer-events:none}
 .hero h1{font-size:clamp(46px,9vw,112px);margin:14px 0 18px}
 .hero p{color:var(--muted);max-width:560px}
