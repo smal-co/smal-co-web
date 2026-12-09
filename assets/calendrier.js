@@ -1117,7 +1117,21 @@
      Chrome / Edge / Android : vraie fenêtre d'installation (beforeinstallprompt).
      iPhone / iPad / Safari Mac : Apple ne la propose pas, on affiche un petit guide.
      ----------------------------------------------------------------- */
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(function () {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    var hadSW = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('/sw.js').then(function (reg) {
+      // L'appli installée reste ouverte des jours : on vérifie s'il y a une nouvelle version à chaque retour dessus.
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update().catch(function () {}); });
+    }).catch(function () {});
+    // Nouvelle version active : on propose de recharger au lieu de couper l'écran en pleine saisie.
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadSW) $('#updateBar').hidden = false; hadSW = true; });
+  }
+  $('#updateBtn').addEventListener('click', function () { location.reload(); });
+  // Réseau : bandeau hors connexion, puis rechargement des données au retour.
+  function netState() { $('#netBar').hidden = navigator.onLine; }
+  window.addEventListener('offline', netState);
+  window.addEventListener('online', function () { netState(); if (session) { load(); loadNotifs(); } });
+  netState();
   var installEvt = null;
   var ua = navigator.userAgent;
   var isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -1170,7 +1184,11 @@
       pickView('all'); $('#loginErr').textContent = 'Ce lien a expiré ou a déjà servi. Demande un nouveau lien (« Mot de passe oublié ? ») ou une nouvelle invitation.';
     }
   }).catch(function () {
-    showGate(); pickView('all'); $('#loginErr').textContent = 'Le calendrier est momentanément indisponible. Réessaie dans un instant.';
+    showGate(); pickView('all');
+    if (!navigator.onLine) {
+      $('#loginErr').textContent = 'Pas de connexion internet : le calendrier a besoin du réseau. Il se rouvrira tout seul dès le retour de la connexion.';
+      window.addEventListener('online', function () { location.reload(); }, { once: true });
+    } else $('#loginErr').textContent = 'Le calendrier est momentanément indisponible. Réessaie dans un instant.';
   });
   // Lien direct #velo / #trail / #all (ou onglet du haut) avant connexion : la carte correspondante est choisie.
   function gateHash() { var hv = location.hash.slice(1); if (!session && ['velo', 'trail', 'all'].indexOf(hv) >= 0) pickView(hv); }

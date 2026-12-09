@@ -3,13 +3,17 @@
   - Pages, CSS et JS : toujours la version du réseau d'abord (le cache ne sert que hors connexion).
   - Polices, logos, icônes et photos des cartes du calendrier : servis depuis le cache, mis à jour en fond.
   - /api/ et /stats : jamais touchés (données toujours fraîches, rien de privé en cache).
+  - Données des membres : jamais en cache (toujours relues dans Supabase).
+  - Mise à jour : la nouvelle version s'installe d'elle-même ; l'appli ouverte affiche
+    « Mettre à jour » (aucune réinstallation, la session est conservée).
   Après une modification de la liste ci-dessous, change le numéro de CACHE.
 */
-const CACHE = 'smal-v2';
+const CACHE = 'smal-v3';
 const PRECACHE = [
   '/calendrier',
   '/assets/calendrier.css',
   '/assets/calendrier.js',
+  '/assets/vendor/supabase-2.120.0.js',
   '/site.webmanifest',
   '/fonts/inter-variable.woff2',
   '/logos/smal-co-blanc.png',
