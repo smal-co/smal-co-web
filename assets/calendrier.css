@@ -115,11 +115,27 @@ a{color:inherit}
 .install-link:hover{color:var(--text);border-color:rgba(255,255,255,.35)}
 .steps{margin:18px 0 12px;padding-left:22px;display:grid;gap:14px;line-height:1.55}
 .steps svg{vertical-align:-4px;color:var(--text)}
+/* Guide iPhone : 3 grandes étapes avec l'aperçu de ce qu'on voit à l'écran */
+.howto-lead{margin:0 0 16px;font-size:16px;line-height:1.5}
+.howto{list-style:none;counter-reset:h;margin:0;padding:0;display:grid;gap:12px}
+.howto li{counter-increment:h;position:relative;padding:14px 14px 14px 58px;border:1px solid var(--line);background:var(--raised);line-height:1.5;font-size:15px}
+.howto li::before{content:counter(h);position:absolute;left:14px;top:14px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:var(--acc);color:#0b0b0d;font-weight:800}
+.howto li > b:first-child{display:block;font-size:17px;margin-bottom:8px}
+.howto small{display:block;margin-top:6px;color:var(--muted);font-size:13px}
+.ios-look{display:flex;flex-wrap:wrap;white-space:nowrap;align-items:center;gap:6px 10px;margin:2px 0 8px;color:var(--muted);font-size:13px}
+.ios-ui{display:flex;align-items:center;gap:10px;width:max-content;padding:8px 12px;border-radius:10px;background:#f2f2f7;color:#007aff;font:500 15px -apple-system,system-ui,sans-serif;pointer-events:none}
+.ios-ui.row{color:#000}
+.ios-ui.row svg{color:#000}
+.ios-ui.add{font-weight:600}
+.howto-done{display:flex;align-items:center;gap:12px;margin:14px 0 10px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);font-size:15px;line-height:1.45}
+.howto-done img{border-radius:10px;flex:none}
 /* iPhone : flèche vers la barre de Safari (le seul endroit d'où Apple permet d'installer) */
-.safari-hint{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:3;margin:0;color:var(--text);font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;pointer-events:none;animation:hint-bob 1.2s ease-in-out infinite}
-.safari-hint b{display:block;text-align:center;font-size:26px;line-height:1;color:var(--acc)}
-@keyframes hint-bob{50%{transform:translate(-50%,6px)}}
-@media(prefers-reduced-motion:reduce){.safari-hint{animation:none}}
+.safari-hint{display:none;position:fixed;left:0;right:0;bottom:0;z-index:61;margin:0;padding:8px 12px calc(6px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);text-align:center;color:var(--text);font:600 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;pointer-events:none}
+.safari-hint b{display:block;font-size:24px;line-height:1;color:var(--acc);animation:hint-bob 1.2s ease-in-out infinite}
+#installModal{padding-bottom:96px}
+#installModal.on + .safari-hint{display:block}
+@keyframes hint-bob{50%{transform:translateY(5px)}}
+@media(prefers-reduced-motion:reduce){.safari-hint b{animation:none}}
 
 /* --- 6. En-tête de page --- */
 .hero{padding:clamp(36px,6vw,80px) 0 clamp(26px,4vw,40px);border-bottom:1px solid var(--line);position:relative;overflow:hidden;isolation:isolate}
