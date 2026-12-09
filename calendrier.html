@@ -110,6 +110,7 @@
     <button type="button" class="btn primary" id="addBtn">+ Ajouter une course</button>
     <button type="button" class="btn" id="weekBtn">Message du lundi</button>
     <button type="button" class="btn ghost" id="trashBtn">Corbeille</button>
+    <button type="button" class="btn ghost" id="teamBtn">L'équipe</button>
     <button type="button" class="btn ghost" id="adminBtn" hidden>Membres</button>
   </div>
   <div class="stats">
@@ -117,7 +118,7 @@
     <div><b id="stNext">–</b><span id="stNextL">Prochaine course</span></div>
     <div><b id="stMine">–</b><span>Où je suis partant</span></div>
   </div>
-  <div class="me">Connecté : <b id="meName">–</b> <button type="button" class="link" id="logoutBtn">Se déconnecter</button><span data-install hidden> · <button type="button" class="link">Installer l'appli</button></span></div>
+  <div class="me">Connecté : <button type="button" class="me-name" id="meName">–</button> <button type="button" class="link" id="logoutBtn">Se déconnecter</button><span data-install hidden> · <button type="button" class="link">Installer l'appli</button></span></div>
 </div></section>
 
 <main class="wrap">
@@ -193,6 +194,24 @@
     <div class="eyebrow">Supprimées il y a moins de 30 jours</div>
     <h2 class="disp" id="trashTitle">Corbeille</h2>
     <div class="list" id="trashList"></div>
+    <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
+  </div>
+</div>
+
+<!-- Fiche profil d'un membre (lecture, ou modification de son propre profil / admin) -->
+<div class="modal" id="profileModal" role="dialog" aria-modal="true" aria-label="Profil">
+  <div class="card">
+    <div id="profileBody"></div>
+    <div class="foot" id="profileFoot"></div>
+  </div>
+</div>
+
+<!-- L'équipe : tous les membres actifs -->
+<div class="modal" id="teamModal" role="dialog" aria-modal="true" aria-labelledby="teamTitle">
+  <div class="card">
+    <div class="eyebrow">Membres actifs</div>
+    <h2 class="disp" id="teamTitle">L'équipe</h2>
+    <div class="team" id="teamList"></div>
     <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
   </div>
 </div>

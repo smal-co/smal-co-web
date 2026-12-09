@@ -124,7 +124,7 @@
       return Promise.all([
         sb.from('events').select('*').order('event_date'),
         sb.from('event_participants').select('*'),
-        sb.from('profiles').select('id, first_name, account_status')
+        sb.from('profiles').select('id, first_name, last_name, avatar_url, primary_discipline, secondary_disciplines, bio, location, joined_on, account_status')
       ]).then(function (r) {
         var events = chk(r[0]), parts = chk(r[1]), profiles = chk(r[2]);
         var name = {}; profiles.forEach(function (p) { name[p.id] = p.first_name; });
@@ -142,7 +142,7 @@
           else if (Date.parse(e.deleted_at) > limit) corbeille.push({ id: e.id, nom: e.title, date_debut: e.event_date, supprime_par: name[e.deleted_by] || '?', supprime_le: e.deleted_at, created_by: e.created_by });
         });
         return {
-          courses: courses, corbeille: corbeille, moi: session.membre,
+          courses: courses, corbeille: corbeille, moi: session.membre, profiles: profiles,
           membres: profiles.filter(function (p) { return p.account_status === 'active'; }).map(function (p) { return { id: p.id, prenom: p.first_name }; })
         };
       });
@@ -196,7 +196,7 @@
   var st = {
     disc: 'velo',                                   // onglet : velo, trail ou all
     month: new Date(today().getFullYear(), today().getMonth(), 1),
-    courses: [], corbeille: [], membres: [], moi: null, admin: false,
+    courses: [], corbeille: [], membres: [], profiles: [], moi: null, admin: false,
     ready: false, open: null, edit: null, covoitDraft: null
   };
 
@@ -355,7 +355,7 @@
     if (!session) return Promise.resolve();
     if (loading) return loading;
     loading = api('list').then(function (d) {
-      st.courses = d.courses; st.corbeille = d.corbeille; st.membres = d.membres; st.moi = d.moi;
+      st.courses = d.courses; st.corbeille = d.corbeille; st.membres = d.membres; st.moi = d.moi; st.profiles = d.profiles;
       st.ready = true; notice(''); render();
     }).catch(function (err) {
       if (err.status === 401) { logout().then(function () { pickView(gateView || 'all'); $('#loginErr').textContent = err.message; }); return; }
@@ -399,7 +399,7 @@
     $('#stNext').textContent = n ? (daysTo(n.date_debut) <= 0 ? 'Auj.' : 'J-' + daysTo(n.date_debut)) : '–';
     $('#stNextL').textContent = n ? n.nom : 'Prochaine course';
     $('#stMine').textContent = st.ready ? up.filter(iGo).length : '–';
-    $('#meName').textContent = session ? session.prenom : '–';
+    $('#meName').textContent = session ? session.prenom : '–'; $('#meName').dataset.profile = st.moi || '';
     $('#trashBtn').textContent = 'Corbeille' + (st.corbeille.length ? ' (' + st.corbeille.length + ')' : '');
   }
 
@@ -478,7 +478,7 @@
     var by = function (s) { return c.reponses.filter(function (r) { return r.statut === s; }); };
     var ppl = function (list, extra) {
       return list.length
-        ? h('div', { class: 'ppl' }, list.map(function (r) { return h('span', { class: 'p' + (r.membre_id === st.moi ? ' me' : '') }, r.prenom + (extra ? extra(r) : '')); }))
+        ? h('div', { class: 'ppl' }, list.map(function (r) { return h('button', { type: 'button', class: 'p' + (r.membre_id === st.moi ? ' me' : ''), 'data-profile': r.membre_id }, r.prenom + (extra ? extra(r) : '')); }))
         : h('div', { class: 'none' }, 'Personne pour l\'instant');
     };
     var cv = st.covoitDraft || { covoit: m.covoit || '', places: m.covoit_places || 3, ville: m.covoit_ville || '' };
@@ -671,7 +671,7 @@
       fill($('#memberList'), profiles.map(function (p) {
         var isAdmin = admins.indexOf(p.id) >= 0, me = p.id === st.moi, on = p.account_status === 'active';
         return h('div', { class: 'trow' },
-          h('div', null, h('b', null, fullName(p)), h('div', { class: 'meta' }, ACCOUNT[p.account_status] + (isAdmin ? ' · Admin' : '') + (me ? ' · toi' : ''))),
+          h('div', null, h('button', { type: 'button', class: 'me-name', 'data-profile': p.id }, fullName(p)), h('div', { class: 'meta' }, ACCOUNT[p.account_status] + (isAdmin ? ' · Admin' : '') + (me ? ' · toi' : ''))),
           me ? null : h('div', { class: 'links' }, // pas d'action sur soi-même (on ne peut pas se retirer le dernier rôle admin par erreur)
             h('button', { type: 'button', class: 'btn', onclick: function (e) {
               adminDo(e.currentTarget, sb.from('profiles').update({ account_status: on ? 'suspended' : 'active' }).eq('id', p.id), on ? 'Compte suspendu' : 'Compte activé');
@@ -704,6 +704,151 @@
     invite(d, $('#iBtn')).then(function (ok) { if (ok) ['#iFirst', '#iLast', '#iEmail'].forEach(function (id) { $(id).value = ''; }); });
   });
   $('#adminBtn').addEventListener('click', openAdmin);
+
+  /* -------------------------------------------------------------------
+     PROFILS ET ÉQUIPE
+     Photos : fichiers PRIVÉS (espace « avatars »), téléchargés avec la
+     session puis affichés en data: (aucune adresse publique, aucune
+     règle CSP à ouvrir). Réduites à 400 px avant envoi.
+     ----------------------------------------------------------------- */
+  var DISC = { cyclisme: 'Cyclisme', trail: 'Trail', course: 'Course à pied', multisport: 'Multisport' };
+  var avatarCache = {}; // chemin du fichier -> promesse de l'image, le temps de la visite
+  function closeModals() { document.querySelectorAll('.modal').forEach(function (m) { m.classList.remove('on'); }); }
+  function asDataUrl(blob) {
+    return new Promise(function (ok, ko) { var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.onerror = ko; fr.readAsDataURL(blob); });
+  }
+  function initials(p) { return ((p.first_name || '?').charAt(0) + (p.last_name || '').charAt(0)).toUpperCase(); }
+  function avatar(p, cls) {
+    var el = h('span', { class: 'av' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, initials(p));
+    if (p.avatar_url) {
+      avatarCache[p.avatar_url] = avatarCache[p.avatar_url] || sb.storage.from('avatars').download(p.avatar_url)
+        .then(function (r) { if (r.error) throw r.error; return asDataUrl(r.data); });
+      avatarCache[p.avatar_url].then(function (src) { fill(el, h('img', { src: src, alt: '' })); }, function () {});
+    }
+    return el;
+  }
+  function profile(id) { return st.profiles.find(function (p) { return p.id === id; }); }
+  function disciplines(p) {
+    var all = [p.primary_discipline].concat(p.secondary_disciplines || []).filter(Boolean);
+    return all.filter(function (d, i) { return all.indexOf(d) === i; }).map(function (d) { return DISC[d]; }).join(' · ');
+  }
+  // Recadre au centre en carré 400 px, JPEG (photos d'iPhone comprises).
+  function shrink(file) {
+    return createImageBitmap(file).then(function (bmp) {
+      var s = Math.min(bmp.width, bmp.height), size = Math.min(400, s), cv = document.createElement('canvas');
+      cv.width = cv.height = size;
+      cv.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, size, size);
+      return new Promise(function (ok, ko) { cv.toBlob(function (b) { if (b) ok(b); else ko(new Error('photo')); }, 'image/jpeg', 0.85); });
+    });
+  }
+
+  function openTeam() {
+    var list = st.profiles.filter(function (p) { return p.account_status === 'active'; });
+    fill($('#teamList'), list.map(function (p) {
+      return h('button', { type: 'button', class: 'member', 'data-profile': p.id }, avatar(p),
+        h('span', null, h('b', null, fullName(p)), h('small', null, disciplines(p) || 'Membre')));
+    }));
+    $('#teamModal').classList.add('on');
+  }
+  $('#teamBtn').addEventListener('click', openTeam);
+
+  function openProfile(id) {
+    var p = profile(id); if (!p) return;
+    closeModals(); closeCourse();
+    var t = iso(today());
+    var races = st.courses.map(function (c) { return { c: c, r: c.reponses.find(function (r) { return r.membre_id === id; }) }; })
+      .filter(function (x) { return x.r && x.r.statut !== 'pas-dispo'; });
+    var end = function (x) { return x.c.date_fin || x.c.date_debut; };
+    var next = races.filter(function (x) { return end(x) >= t; }).sort(function (a, b) { return a.c.date_debut.localeCompare(b.c.date_debut); });
+    var past = races.filter(function (x) { return end(x) < t && (x.r.statut === 'partant' || x.r.statut === 'inscrit'); })
+      .sort(function (a, b) { return b.c.date_debut.localeCompare(a.c.date_debut); });
+    var row = function (x) {
+      return h('button', { type: 'button', class: 'item', style: '--c:' + COLOR[x.c.pole], 'data-id': x.c.id },
+        h('div', { class: 'date' }, h('b', null, parse(x.c.date_debut).getDate()), h('span', null, fmt(x.c.date_debut, { month: 'short', year: '2-digit' }))),
+        h('div', null, h('h4', null, x.c.nom), h('div', { class: 'meta' }, LABEL[x.r.statut] + (x.c.lieu ? ' · ' + x.c.lieu : ''))));
+    };
+    fill($('#profileBody'),
+      h('div', { class: 'phead' }, avatar(p, 'lg'),
+        h('div', null,
+          h('div', { class: 'eyebrow' }, disciplines(p) || 'Membre SMAL & CO'),
+          h('h2', { class: 'disp' }, fullName(p)),
+          h('div', { class: 'meta' }, [p.location, p.joined_on && 'Membre depuis ' + fmt(p.joined_on, { month: 'long', year: 'numeric' })].filter(Boolean).join(' · ')))),
+      p.bio ? h('p', { class: 'notes' }, p.bio) : null,
+      h('div', { class: 'stats pstats' },
+        h('div', null, h('b', null, next.length), h('span', null, 'À venir')),
+        h('div', null, h('b', null, past.length), h('span', null, 'Courses faites'))),
+      h('div', { class: 'sec-t admin-sec' }, 'Prochaines courses'),
+      next.length ? h('div', { class: 'list' }, next.map(row)) : h('div', { class: 'meta' }, 'Aucune pour l\'instant.'),
+      h('div', { class: 'sec-t admin-sec' }, 'Historique'),
+      past.length ? h('div', { class: 'list' }, past.map(row)) : h('div', { class: 'meta' }, 'Pas encore de course passée dans le calendrier.'));
+    fill($('#profileFoot'),
+      id === st.moi || st.admin ? h('button', { type: 'button', class: 'btn', onclick: function () { editProfile(p); } }, id === st.moi ? 'Modifier mon profil' : 'Modifier ce profil') : null,
+      h('button', { type: 'button', class: 'btn primary', 'data-close': true }, 'Fermer'));
+    $('#profileModal').classList.add('on');
+  }
+
+  // Modification : le membre change sa photo, ses disciplines, sa ville, sa présentation ;
+  // un admin peut aussi corriger le prénom et le nom (la base refuse ces deux champs aux autres).
+  function editProfile(p) {
+    var newPhoto = null, removePhoto = false;
+    var preview = avatar(p, 'lg');
+    var file = h('input', { type: 'file', accept: 'image/*', id: 'pPhoto', class: 'trap' });
+    file.addEventListener('change', function () {
+      var fl = file.files[0]; if (!fl) return;
+      $('#pErr').textContent = '';
+      shrink(fl).then(function (b) { newPhoto = b; removePhoto = false; return asDataUrl(b); })
+        .then(function (src) { fill(preview, h('img', { src: src, alt: '' })); })
+        .catch(function () { $('#pErr').textContent = 'Photo illisible : essaie une autre image.'; });
+    });
+    var f = h('form', { class: 'form', id: 'profileForm', novalidate: true },
+      h('div', { class: 'full phead' }, preview,
+        h('div', { class: 'links' },
+          h('label', { class: 'btn', for: 'pPhoto' }, p.avatar_url ? 'Changer la photo' : 'Ajouter une photo'), file,
+          p.avatar_url ? h('button', { type: 'button', class: 'btn ghost', onclick: function () { removePhoto = true; newPhoto = null; fill(preview, initials(p)); } }, 'Retirer') : null)),
+      st.admin ? h('label', null, 'Prénom *', h('input', { id: 'pFirst', maxlength: '40', value: p.first_name })) : null,
+      st.admin ? h('label', null, 'Nom', h('input', { id: 'pLast', maxlength: '60', value: p.last_name || '' })) : null,
+      h('label', null, 'Discipline principale', h('select', { id: 'pMain' }, h('option', { value: '' }, '—'),
+        Object.keys(DISC).map(function (k) { return h('option', { value: k, selected: p.primary_discipline === k }, DISC[k]); }))),
+      h('label', null, 'Ville ou secteur', h('input', { id: 'pLoc', maxlength: '60', value: p.location || '', placeholder: 'Brest (29)' })),
+      h('fieldset', { class: 'full checks' }, h('legend', null, 'Autres disciplines'),
+        Object.keys(DISC).map(function (k) { return h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k, checked: (p.secondary_disciplines || []).indexOf(k) >= 0 }), DISC[k]); })),
+      h('label', null, 'Arrivée dans l\'association', h('input', { type: 'date', id: 'pJoined', value: p.joined_on || '' })),
+      h('label', { class: 'full' }, 'Présentation', h('textarea', { id: 'pBio', maxlength: '500', placeholder: 'Ton parcours, tes objectifs de la saison…' }, p.bio || ''),
+        h('small', { class: 'hint' }, 'Visible par les membres. Pas d\'information de santé, d\'adresse ni de téléphone.')),
+      h('div', { class: 'err full', id: 'pErr', role: 'alert' }));
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var row = {
+        primary_discipline: $('#pMain').value || null, location: $('#pLoc').value.trim() || null,
+        joined_on: $('#pJoined').value || null, bio: $('#pBio').value.trim() || null,
+        secondary_disciplines: [].slice.call(f.querySelectorAll('.checks input:checked')).map(function (i) { return i.value; })
+      };
+      if (st.admin) {
+        row.first_name = $('#pFirst').value.trim(); row.last_name = $('#pLast').value.trim() || null;
+        if (!row.first_name) { $('#pErr').textContent = 'Le prénom est obligatoire.'; return; }
+      }
+      $('#pSave').disabled = true;
+      var old = p.avatar_url, path = null, upload = Promise.resolve();
+      if (newPhoto) {
+        path = p.id + '/' + Date.now() + '.jpg';
+        upload = sb.storage.from('avatars').upload(path, newPhoto, { contentType: 'image/jpeg' })
+          .then(function (r) { if (r.error) { console.error(r.error); throw err('Envoi de la photo impossible, réessaie.'); } });
+      }
+      upload.then(function () {
+        if (path) row.avatar_url = path; else if (removePhoto) row.avatar_url = null;
+        return sb.from('profiles').update(row).eq('id', p.id).select('id').then(chk);
+      }).then(function (rows) {
+        if (!rows.length) throw err('Modification refusée.', 403);
+        if (old && (path || removePhoto)) sb.storage.from('avatars').remove([old]); // ancienne photo, sans attendre
+        toast('Profil enregistré');
+        return load().then(function () { openProfile(p.id); });
+      }).catch(function (e2) { $('#pErr').textContent = e2.message; $('#pSave').disabled = false; });
+    });
+    fill($('#profileBody'), h('div', { class: 'eyebrow' }, 'Profil'), h('h2', { class: 'disp' }, p.id === st.moi ? 'Mon profil' : fullName(p)), f);
+    fill($('#profileFoot'),
+      h('button', { type: 'button', class: 'btn', onclick: function () { openProfile(p.id); } }, 'Annuler'),
+      h('button', { type: 'submit', class: 'btn primary', form: 'profileForm', id: 'pSave' }, 'Enregistrer'));
+  }
 
   /* -------------------------------------------------------------------
      MESSAGE DU LUNDI (14 prochains jours)
@@ -772,7 +917,8 @@
   // Un seul écouteur pour tous les boutons créés dynamiquement.
   document.addEventListener('click', function (e) {
     var t = e.target;
-    var opener = t.closest('[data-id]'); if (opener) { openCourse(opener.dataset.id); return; }
+    var who = t.closest('[data-profile]'); if (who && who.dataset.profile) { openProfile(who.dataset.profile); return; }
+    var opener = t.closest('[data-id]'); if (opener) { closeModals(); openCourse(opener.dataset.id); return; }
     if (t.closest('[data-x]') || t.id === 'scrim') { closeCourse(); return; }
     if (t.closest('[data-close]') || t.classList.contains('modal')) { document.querySelectorAll('.modal').forEach(function (m) { m.classList.remove('on'); }); return; }
     var c = st.open && course(st.open); if (!c) return;
