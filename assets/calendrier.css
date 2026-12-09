@@ -62,11 +62,10 @@ a{color:inherit}
 @media(max-width:560px){.logo small{display:none}.tabs button{padding:10px 9px;letter-spacing:.08em}}
 
 /* --- 5. Écran de connexion --- */
-/* Plein écran : photo d'équipe assombrie, puis cartes et panneau par-dessus */
-.gate{position:relative;isolation:isolate;overflow:hidden;min-height:calc(100vh - 64px);display:flex;align-items:center;padding:clamp(32px,6vw,72px) 0}
-.gate-bg{position:absolute;inset:0;z-index:-2}
-.gate-bg img{width:100%;height:100%;object-fit:cover;object-position:center 35%;display:block}
-.gate::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(8,8,10,.55) 0%,rgba(8,8,10,.8) 55%,var(--bg) 100%)}
+/* Plein écran : nuit bleu-noir très sombre, grain léger et horizon de planète discret (sans photo) */
+.gate{position:relative;isolation:isolate;overflow:hidden;min-height:calc(100vh - 64px);display:flex;align-items:center;padding:clamp(32px,6vw,72px) 0 clamp(80px,10vw,120px);background:radial-gradient(ellipse 70% 50% at 50% -10%,rgba(60,80,150,.22),transparent 70%),linear-gradient(180deg,#07080e 0%,#050507 100%)}
+.gate::before{content:"";position:absolute;inset:0;z-index:-1;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");opacity:.07;pointer-events:none}
+.gate::after{content:"";position:absolute;z-index:-1;left:50%;width:160vw;aspect-ratio:1;bottom:calc(-160vw + 70px);transform:translateX(-50%);border-radius:50%;background:#040406;box-shadow:0 -1px 0 rgba(170,185,255,.22),0 -20px 80px rgba(90,110,220,.16);pointer-events:none}
 .gate-in{width:100%}
 .gate h1{font-size:clamp(40px,7vw,80px);margin:12px 0 clamp(20px,3vw,32px)}
 /* Cartes : reprise du style des cartes de pôles de l'accueil (numéro, carré de couleur, flèche, filet au survol) */
@@ -74,7 +73,6 @@ a{color:inherit}
 .pole{position:relative;display:block;aspect-ratio:4/3.5;overflow:hidden;border:1px solid var(--line);background:var(--bg2);text-align:left;counter-increment:pole;transition:border-color .3s var(--ease)}
 .p-velo{--pc:var(--velo)}.p-trail{--pc:var(--trail)}.p-all{--pc:linear-gradient(90deg,var(--velo) 50%,var(--trail) 50%)}
 .pole img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .6s var(--ease)}
-.pole-duo img{width:50%}.pole-duo img+img{left:50%}
 .pole::before{content:counter(pole,decimal-leading-zero);position:absolute;top:16px;left:16px;z-index:2;padding:6px 8px;font:500 12px/1 var(--mono);letter-spacing:.14em;color:#fff;background:rgba(8,8,10,.7);border:1px solid var(--line)}
 .pole::after{content:"";position:absolute;left:0;right:0;bottom:0;z-index:3;height:3px;background:var(--pc);transform:scaleX(0);transform-origin:0 50%;transition:transform .25s var(--ease)}
 .pole-foot{position:absolute;inset:0;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:20px;background:linear-gradient(0deg,rgba(8,8,10,.88) 0%,rgba(8,8,10,0) 50%)}
@@ -87,9 +85,20 @@ a{color:inherit}
 .pole:hover img{transform:scale(1.04)}
 .pole:hover .pole-arrow,.pole:focus-visible .pole-arrow{opacity:1;transform:translateX(4px)}
 .pole[aria-pressed=true]{border-color:rgba(255,255,255,.6)}
-.poles.chosen .pole[aria-pressed=false]{opacity:.45}
+/* Choix d'une carte : les deux autres s'effacent, la carte et le code se centrent */
+.pole{transition:border-color .3s var(--ease),opacity .28s var(--ease),transform .28s var(--ease)}
+.gate.leaving .pole[aria-pressed=false]{opacity:0;transform:scale(.96)}
+.gate.focus .gate-in{display:flex;flex-direction:column;align-items:center;text-align:center}
+.gate.focus .poles{grid-template-columns:1fr;width:min(100%,440px)}
+.gate.focus .pole[aria-pressed=false]{display:none}
+.gate.focus .pole[aria-pressed=true]{animation:gateIn .35s var(--ease)}
+.gate.focus .gate-panel{width:min(100%,440px);text-align:left}
 /* Panneau code / prénom : discret, glisse sous les cartes */
-.gate-panel{margin-top:20px;max-width:560px;background:rgba(15,15,19,.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-left:3px solid var(--acc);padding:20px;animation:gateIn .35s var(--ease)}
+/* « Liquid Glass » : verre dépoli translucide, fine bordure lumineuse, reflet en haut */
+.gate-panel{margin-top:16px;max-width:560px;padding:22px;border-radius:20px;border:1px solid rgba(255,255,255,.15);background:linear-gradient(135deg,rgba(255,255,255,.08) 0%,rgba(255,255,255,0) 45%),rgba(255,255,255,.05);backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 -1px 0 rgba(255,255,255,.04),0 24px 60px rgba(0,0,0,.5);animation:gateIn .35s var(--ease)}
+.gate-panel input{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.14);border-radius:12px}
+.gate-panel .btn,.gate-panel .pick button{border-radius:12px}
+.gate-back{display:inline-block;margin-bottom:16px}
 @keyframes gateIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 /* Mobile : cartes empilées en bandeaux */
 @media(max-width:700px){.poles{grid-template-columns:1fr;gap:10px}.pole{aspect-ratio:16/6.5}.pole-foot{padding:14px 16px}.pole::before{top:10px;left:10px}}

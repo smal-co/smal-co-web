@@ -116,16 +116,21 @@
     $('#codeErr').textContent = ''; $('#codeInput').value = '';
     pickView(null);
   }
-  // Étape 1 : choix d'une carte. On montre le panneau du code juste en dessous.
+  // Étape 1 : choix d'une carte. Les deux autres s'effacent, puis la carte et le code se centrent.
+  var focusT = null;
   function pickView(v) {
-    gateView = v;
+    var g = $('#gate'), wasFocus = g.classList.contains('focus');
+    gateView = v; clearTimeout(focusT);
     document.querySelectorAll('#poles .pole').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === v)); });
-    $('#poles').classList.toggle('chosen', !!v);
-    $('#gatePanel').hidden = !v;
-    if (!v) return;
+    if (!v) { g.classList.remove('focus', 'leaving'); $('#gatePanel').hidden = true; return; }
     if (v !== 'all') document.body.dataset.disc = v; // couleur d'accent du pôle choisi
-    $('#gatePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    setTimeout(function () { if (!$('#codeForm').hidden) $('#codeInput').focus(); }, 300);
+    var calm = wasFocus || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    g.classList.add('leaving');
+    focusT = setTimeout(function () {
+      g.classList.remove('leaving'); g.classList.add('focus'); $('#gatePanel').hidden = false;
+      window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
+      if (!$('#codeForm').hidden) $('#codeInput').focus({ preventScroll: true });
+    }, calm ? 0 : 280);
   }
   $('#poles').addEventListener('click', function (e) { var b = e.target.closest('.pole'); if (b) pickView(b.dataset.v); });
   function showApp() { $('#gate').hidden = true; $('#app').hidden = false; }
@@ -153,6 +158,11 @@
     showApp(); applyHash(); load();
   }
   $('#pickBack').addEventListener('click', showGate);
+  // Retour aux 3 cartes (efface aussi #velo/#trail/#all de l'adresse)
+  $('#gateBack').addEventListener('click', function () {
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    showGate(); $('#poles .pole').focus();
+  });
   $('#logoutBtn').addEventListener('click', function () { clearSession(); showGate(); });
 
   /* -------------------------------------------------------------------
