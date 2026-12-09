@@ -591,6 +591,7 @@
     }
     document.querySelectorAll('#installModal [data-os]').forEach(function (l) { l.hidden = l.dataset.os !== (isIOS ? 'ios' : 'mac'); });
     $('#installInApp').hidden = !inApp;
+    $('#safariHint').hidden = !isIOS || inApp;
     $('#installModal').classList.add('on');
   });
   // Écouteur posé directement sur le bouton (plus fiable au toucher sur Safari iPhone que l'écouteur global).
