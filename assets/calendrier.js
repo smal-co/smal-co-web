@@ -85,7 +85,7 @@
      Toutes les actions passent par api('nom', {paramètres}).
      ----------------------------------------------------------------- */
   function api(action, params, codeOverride) {
-    var body = Object.assign({ action: action, code: codeOverride || (session && session.code), membre: session && session.membre }, params || {});
+    var body = { action: action, code: codeOverride || (session && session.code), membre: session && session.membre, ...(params || {}) };
     return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' })
       .then(function (r) {
         return r.json().catch(function () { return { ok: false, error: 'Réponse illisible du serveur.' }; }).then(function (d) {
@@ -346,7 +346,7 @@
     var rep = Object.assign({ statut: m.statut, dispo_staff: !!m.dispo_staff, covoit: m.covoit || '', covoit_places: m.covoit_places || 0, covoit_ville: m.covoit_ville || '' }, patch);
     if (!rep.statut) { toast('Choisis d\'abord Partant, Inscrit, Peut-être ou Pas dispo'); return; }
     if (rep.statut === 'pas-dispo') { rep.covoit = ''; rep.covoit_places = 0; rep.covoit_ville = ''; }
-    var local = Object.assign({ membre_id: st.moi, prenom: session.prenom }, rep);
+    var local = { membre_id: st.moi, prenom: session.prenom, ...rep };
     c.reponses = c.reponses.filter(function (r) { return r.membre_id !== st.moi; }).concat([local]);
     st.covoitDraft = null; render();
     api('respond', { course_id: c.id, reponse: rep }).then(function () { toast('Réponse enregistrée'); })
