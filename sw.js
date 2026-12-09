@@ -5,7 +5,7 @@
   - /api/ et /stats : jamais touchés (données toujours fraîches, rien de privé en cache).
   Après une modification de la liste ci-dessous, change le numéro de CACHE.
 */
-const CACHE = 'smal-v1';
+const CACHE = 'smal-v2';
 const PRECACHE = [
   '/calendrier',
   '/assets/calendrier.css',
@@ -13,10 +13,10 @@ const PRECACHE = [
   '/site.webmanifest',
   '/fonts/inter-variable.woff2',
   '/logos/smal-co-blanc.png',
-  '/logos/smal-mark.png',
-  '/logos/app/icon-192.png',
-  '/logos/app/icon-512.png',
-  '/logos/app/apple-touch-icon.png',
+  '/logos/app/favicon-v2.png',
+  '/logos/app/icon-192-v2.png',
+  '/logos/app/icon-512-v2.png',
+  '/logos/app/apple-touch-icon-v2.png',
   '/img/maillot2.webp',
   '/img/running-guerledan.webp',
   '/img/calendrier-equipe-1080.webp',

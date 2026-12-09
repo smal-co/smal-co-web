@@ -207,6 +207,7 @@
   // En-tête : titre, onglet actif, compteurs.
   function renderHead() {
     document.body.dataset.disc = st.disc === 'trail' ? 'trail' : 'velo';
+    document.body.dataset.view = st.disc; // velo, trail ou all : photo de fond de l'en-tête
     document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.d === st.disc)); });
     $('#heroEyebrow').textContent = { velo: 'Team Cyclisme · Saison 2027', trail: 'Team Running / Trail · Saison 2027', all: 'Les deux pôles · Saison 2027' }[st.disc];
     var t = { velo: ['Qui roule', 'où ce week-end ?'], trail: ['Qui court', 'où ce week-end ?'], all: ['Toute la team,', 'un seul calendrier.'] }[st.disc];
