@@ -174,19 +174,31 @@
     <div class="eyebrow">Sur l'écran d'accueil</div>
     <h2 class="disp" id="installTitle">Installer l'appli</h2>
     <p class="notice on" id="installInApp" hidden><b>Tu es dans WhatsApp/Instagram :</b> appuie d'abord sur le bouton <b>Partager</b> en bas, puis choisis <b>« Ouvrir dans Safari »</b> (icône boussole) pour pouvoir installer l'application.</p>
-    <ol class="steps" data-os="ios" start="0">
-      <li>Lien ouvert depuis <b>WhatsApp</b> ou <b>Instagram</b> ? Appuie d'abord sur <b>« Ouvrir dans Safari »</b>.</li>
-      <li>Dans Safari, appuie sur <b>Partager</b> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Partager" role="img"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg> (carré avec une flèche vers le haut). Sur les iPhone récents, il est dans le bouton <b>« ··· »</b> à côté de la barre d'adresse, en bas.</li>
-      <li>Fais défiler vers le bas, choisis <b>« Sur l'écran d'accueil »</b>, puis <b>Ajouter</b>.</li>
-    </ol>
+    <div data-os="ios">
+      <p class="howto-lead">Ça prend 20 secondes. Fais les 3 gestes dans l'ordre, cette fenêtre peut rester ouverte.</p>
+      <ol class="howto">
+        <li><b>Touche le bouton Partager de Safari</b>
+          <span class="ios-look">À l'écran : <span class="ios-ui"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg></span></span>
+          Il est <b>tout en bas de ton écran</b>, dans la barre de Safari (la flèche mauve te montre où). Ce n'est pas un bouton de cette fenêtre.<br><small>Tu ne le vois pas ? Touche d'abord <b>«&nbsp;···&nbsp;»</b> à droite de l'adresse du site, puis <b>Partager</b>.</small></li>
+        <li><b>Touche « Sur l'écran d'accueil »</b>
+          <span class="ios-look">À l'écran : <span class="ios-ui row"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg> Sur l'écran d'accueil</span></span>
+          Une liste s'ouvre. Fais-la glisser vers le haut avec le doigt jusqu'à voir cette ligne.</li>
+        <li><b>Touche « Ajouter »</b>
+          <span class="ios-look">À l'écran : <span class="ios-ui add">Ajouter</span></span>
+          C'est écrit en bleu, en haut à droite.</li>
+      </ol>
+      <p class="howto-done"><img src="/logos/app/apple-touch-icon-v2.png" alt="" width="44" height="44"><span><b>C'est fini !</b> L'icône SMAL &amp; CO est sur ton écran d'accueil, à côté de tes autres applis. Touche-la pour ouvrir le calendrier.</span></p>
+      <p class="meta"><b>Pas de barre Safari en bas ?</b> Tu as sûrement ouvert le lien depuis WhatsApp ou Instagram : touche <b>«&nbsp;···&nbsp;»</b> ou <b>Partager</b>, puis <b>« Ouvrir dans Safari »</b>, et recommence. Apple ne laisse pas un site s'installer tout seul : seul le bouton Partager de Safari peut le faire.</p>
+    </div>
     <ol class="steps" data-os="mac" hidden>
       <li>Dans Safari, ouvre le menu <b>Fichier</b> (ou le bouton <b>Partager</b> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Partager" role="img"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>).</li>
       <li>Choisis <b>« Ajouter au Dock »</b>, puis <b>Ajouter</b>.</li>
     </ol>
-    <p class="meta">L'appli s'ouvre ensuite en plein écran, sans barre du navigateur.</p>
+    <p class="meta" data-os="mac" hidden>L'appli s'ouvre ensuite en plein écran, sans barre du navigateur.</p>
     <div class="foot"><button type="button" class="btn primary" data-close id="installClose">Compris</button></div>
   </div>
 </div>
+<p class="safari-hint" id="safariHint" hidden aria-hidden="true">Partager de Safari : juste en dessous <b aria-hidden="true">↓</b></p>
 
 <div class="toast" id="toast" role="status"></div>
 </body>
