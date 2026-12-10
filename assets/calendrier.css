@@ -750,3 +750,19 @@ body.offline #sortieBtn,body.offline [data-bilan]{display:none}
 
 /* Emojis style Apple (images du site, voir emojify dans calendrier.js) */
 img.emo{display:inline-block;width:1.2em;height:1.2em;margin:0 .05em;vertical-align:-.22em;object-fit:contain;pointer-events:none}
+
+/* =====================================================================
+   16. Fonds d'en-tête Trail et Tout (photo à droite, texte lisible à gauche)
+       et aperçu de la fin du mois précédent sur grand écran
+   ===================================================================== */
+body[data-view=trail] .hero::before,body[data-view=all] .hero::before{opacity:.95;filter:none;background-repeat:no-repeat;background-size:100% 100%,auto 100%;background-position:0 0,right center;-webkit-mask-image:linear-gradient(#000 72%,transparent);mask-image:linear-gradient(#000 72%,transparent)}
+body[data-view=trail] .hero::before{background-image:linear-gradient(to right,#0a0a0c 38%,rgba(10,10,12,.65) 62%,rgba(10,10,12,.15) 100%),url(../img/calendrier/fond-trail-rennes.webp)}
+body[data-view=all] .hero::before{background-image:linear-gradient(to right,#0a0a0c 38%,rgba(10,10,12,.65) 62%,rgba(10,10,12,.15) 100%),url(../img/calendrier/fond-tout.webp)}
+@media(max-width:760px){body[data-view=trail] .hero::before,body[data-view=all] .hero::before{background-size:100% 100%,cover;background-position:0 0,68% center}}
+.gridbox{position:relative}
+.ghost{display:none}
+@media(min-width:1500px){
+  .ghost{display:grid;position:absolute;top:0;bottom:0;right:calc(100% + 10px);width:clamp(90px,calc((100vw - 1200px) / 2 - 40px),150px);gap:1px;opacity:.5;pointer-events:none;-webkit-mask-image:linear-gradient(to left,#000 30%,transparent);mask-image:linear-gradient(to left,#000 30%,transparent)}
+  .ghost>.day{border-radius:10px 0 0 10px;background:rgba(255,255,255,.03);min-height:0;overflow:hidden}
+  .ghost .chip{pointer-events:none}
+}

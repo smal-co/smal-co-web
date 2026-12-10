@@ -435,6 +435,13 @@
   }
 
   // Grille du mois, semaine du lundi au dimanche. dir = 1 / -1 : glissement vers le mois suivant / précédent.
+  function chipsOf(list, k) {
+    return list.filter(function (c) { return k >= c.date_debut && k <= (c.date_fin || c.date_debut); }).map(function (c) {
+      var g = going(c).length;
+      return h('button', { type: 'button', class: 'chip' + (iGo(c) ? ' mine' : '') + (c.kind === 'sortie' ? ' sortie' : ''), style: '--c:' + COLOR[c.pole], 'data-id': c.id, title: c.nom + (c.lieu ? ' — ' + c.lieu : '') },
+        (c.kind === 'sortie' ? '⚡ ' : '') + c.nom, h('span', { class: 'who' }, g ? g + '✓' : ''));
+    });
+  }
   function renderGrid(dir) {
     var m = st.month;
     $('#calMonth').textContent = MONTHS[m.getMonth()];
@@ -451,16 +458,19 @@
       var cls = ['day', out && 'out', before && 'prev', out && !before && 'next', (i % 7) >= 5 && 'we', k === t && 'today', k === st.day && 'sel'].filter(Boolean).join(' ');
       // Jours des mois voisins : de plus en plus estompés en s'éloignant du mois affiché (0 = collé, 1 = le plus loin).
       var far = out ? Math.min(1, ((before ? offset - i : d.getDate()) - 1) / 6) : 0;
-      var chips = list.filter(function (c) { return k >= c.date_debut && k <= (c.date_fin || c.date_debut); }).map(function (c) {
-        var g = going(c).length;
-        return h('button', { type: 'button', class: 'chip' + (iGo(c) ? ' mine' : '') + (c.kind === 'sortie' ? ' sortie' : ''), style: '--c:' + COLOR[c.pole], 'data-id': c.id, title: c.nom + (c.lieu ? ' — ' + c.lieu : '') },
-          (c.kind === 'sortie' ? '⚡ ' : '') + c.nom, h('span', { class: 'who' }, g ? g + '✓' : ''));
-      });
+      var chips = chipsOf(list, k);
       var dls = list.filter(function (c) { return c.cloture_inscriptions === k; }).map(function (c) {
         return h('button', { type: 'button', class: 'dl', 'data-id': c.id, title: 'Clôture des inscriptions : ' + c.nom }, '⏳ ' + c.nom);
       });
       cells.push(h('div', { class: cls, 'data-day': k, style: out ? '--far:' + far.toFixed(2) : null }, h('span', { class: 'n' }, d.getDate()), chips, dls));
     }
+    // Grand écran : fin du mois précédent (jours absents de la grille) en aperçu estompé à gauche.
+    var rows = cells.length / 7 - 1, gh = [h('div', { class: 'dow' }, MONTHS[(m.getMonth() + 11) % 12].slice(0, 3) + '.')];
+    for (var j = rows; j >= 1; j--) {
+      var gd = new Date(start.getFullYear(), start.getMonth(), start.getDate() - j), gk = iso(gd);
+      gh.push(h('div', { class: 'day out' }, h('span', { class: 'n' }, gd.getDate()), chipsOf(list, gk)));
+    }
+    var gb = $('#ghost'); gb.style.gridTemplateRows = 'auto repeat(' + rows + ', 1fr)'; fill(gb, gh);
     var g = $('#grid'); fill(g, cells);
     if (dir) { g.classList.remove('slide-l', 'slide-r'); void g.offsetWidth; g.classList.add(dir > 0 ? 'slide-l' : 'slide-r'); }
     renderDay();
