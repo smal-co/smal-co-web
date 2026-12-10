@@ -37,9 +37,11 @@
   <!-- Compte : photo ronde en haut à droite, ouvre le menu (profil, notifications, déconnexion) -->
   <button type="button" class="me-btn" id="meBtn" aria-label="Mon compte" aria-haspopup="menu" aria-expanded="false" aria-controls="meMenu" hidden><span id="meAv"></span><span class="me-dot" id="meDot" hidden></span></button>
   <div class="menu" id="meMenu" role="menu" hidden>
-    <div class="menu-head"><b id="meName">–</b><small>Mon compte</small></div>
+    <div class="menu-head"><span id="meAvBig"></span><span><b id="meName">–</b><small>Mon compte</small></span></div>
     <button type="button" role="menuitem" id="meProfile" data-profile="">Mon profil</button>
     <button type="button" role="menuitem" id="notifBtn">Notifications <span class="count" id="notifCount" hidden>0</span></button>
+    <button type="button" role="menuitem" id="prefsBtn">Préférences des notifications</button>
+    <button type="button" role="menuitem" id="teamBtn">L'équipe</button>
     <button type="button" role="menuitem" id="adminBtn" hidden>Membres (admin)</button>
     <button type="button" role="menuitem" data-install hidden>Installer l'appli</button>
     <button type="button" role="menuitem" class="menu-out" id="logoutBtn">Se déconnecter</button>
@@ -119,8 +121,8 @@
   <div class="actions">
     <button type="button" class="btn primary" id="addBtn">+ Ajouter une course</button>
     <button type="button" class="btn" id="weekBtn">Message du lundi</button>
+    <button type="button" class="btn" id="statsBtn">Statistiques</button>
     <button type="button" class="btn ghost" id="trashBtn">Corbeille</button>
-    <button type="button" class="btn ghost" id="teamBtn">L'équipe</button>
   </div>
   <div class="stats">
     <div><b id="stCount">–</b><span>Courses à venir</span></div>
@@ -139,10 +141,14 @@
       </div>
       <div class="grid" id="grid"></div>
       <div class="legend"><span><i class="lg-velo"></i>Vélo</span><span><i class="lg-trail"></i>Trail</span><span><i class="lg-dl"></i>Clôture inscriptions</span><span><i class="lg-me"></i>J'y suis</span></div>
+      <!-- Jour touché dans la grille : ses courses (pratique sur téléphone) -->
+      <div class="dayview" id="dayList" aria-live="polite" hidden></div>
     </section>
     <aside class="side">
-      <div class="eyebrow">Les prochaines</div>
-      <h3 class="disp">À venir</h3>
+      <div class="side-head">
+        <h3 class="disp" id="listTitle">À venir</h3>
+        <div class="seg seg-list" id="listSeg" role="group" aria-label="Courses affichées"><button type="button" data-past="0" aria-pressed="true">À venir</button><button type="button" data-past="1" aria-pressed="false">Passées</button></div>
+      </div>
       <div class="list" id="list"><div class="empty"><b>Chargement…</b>Connexion au calendrier.</div></div>
     </aside>
   </div>
@@ -164,6 +170,12 @@
       <label>Date *<input type="date" id="fDate"></label>
       <label>Lieu<input id="fPlace" maxlength="80" placeholder="Ville (29)"></label>
       <label class="full">Lien d'inscription<input id="fUrl" maxlength="300" inputmode="url" placeholder="https://…"></label>
+      <!-- Photo de la course (bandeau de la fiche, aperçu dans les listes) -->
+      <div class="full fphoto">
+        <span class="ph banner in" id="fPhotoPrev" hidden></span>
+        <div class="links"><label class="btn" for="fPhoto" id="fPhotoLbl">Ajouter une photo</label><input type="file" accept="image/*" id="fPhoto" class="trap"><button type="button" class="btn ghost" id="fPhotoDel" hidden>Retirer</button></div>
+        <small class="hint">Facultatif. Une belle photo du parcours ou de l'arrivée, recadrée automatiquement en bandeau.</small>
+      </div>
       <!-- Le reste est facultatif : replié par défaut pour garder un formulaire court -->
       <details class="full more" id="fMore">
         <summary>Plus de détails <span>facultatif</span></summary>
@@ -232,9 +244,19 @@
     <div class="sec-t admin-sec">Sur ce téléphone</div>
     <p class="meta" id="pushState"></p>
     <div class="links"><button type="button" class="btn primary" id="pushOn" hidden>Activer les notifications</button><button type="button" class="btn" id="pushOff" hidden>Désactiver sur ce téléphone</button></div>
-    <div class="sec-t admin-sec">Ce que je reçois</div>
+    <div class="sec-t admin-sec" id="prefsTitle">Ce que je reçois</div>
     <div class="checks" id="notifPrefs"></div>
     <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
+  </div>
+</div>
+
+<!-- Statistiques d'équipe -->
+<div class="modal" id="statsModal" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+  <div class="card">
+    <div class="eyebrow" id="statsYear">Saison</div>
+    <h2 class="disp" id="statsTitle">Statistiques</h2>
+    <div id="statsBody"></div>
+    <div class="foot"><button type="button" class="btn primary" data-close>Fermer</button></div>
   </div>
 </div>
 

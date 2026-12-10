@@ -8,7 +8,7 @@
     « Mettre à jour » (aucune réinstallation, la session est conservée).
   Après une modification de la liste ci-dessous, change le numéro de CACHE.
 */
-const CACHE = 'smal-v4';
+const CACHE = 'smal-v5';
 const PRECACHE = [
   '/calendrier',
   '/assets/calendrier.css',
