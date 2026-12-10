@@ -484,6 +484,19 @@
     fill(box, h('div', { class: 'sec-t' }, fmt(k, { weekday: 'long', day: 'numeric', month: 'long' })),
       list.length ? h('div', { class: 'list' }, list.map(item)) : h('div', { class: 'meta' }, 'Aucune course ce jour-là.'));
   }
+  // Trackpad : balayage horizontal à deux doigts = mois suivant / précédent. Un seul mois par geste :
+  // bloqué tant que l'élan du geste continue (250 ms sans événement pour débloquer). Défilement vertical intact.
+  (function () {
+    var acc = 0, lock = false, idle = null, reset = null;
+    $('#grid').addEventListener('wheel', function (e) {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      clearTimeout(idle); idle = setTimeout(function () { lock = false; acc = 0; }, 250);
+      if (lock) return;
+      acc += e.deltaX; clearTimeout(reset); reset = setTimeout(function () { acc = 0; }, 300);
+      if (Math.abs(acc) > 60) { lock = true; goMonth(acc > 0 ? 1 : -1); acc = 0; }
+    }, { passive: false });
+  })();
   function goMonth(n, keepDay) { if (!keepDay) st.day = null; st.month = new Date(st.month.getFullYear(), st.month.getMonth() + n, 1); renderGrid(n); }
 
   // Liste « À venir » avec les badges.
