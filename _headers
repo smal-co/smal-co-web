@@ -11,7 +11,7 @@
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Resource-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-Du+OJKJSbdUgz5nrHeWWINvez6XKDDU/tyj/5c2uvwo=' https://unpkg.com; frame-src 'none'; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://tile.openstreetmap.org; font-src 'self'; media-src 'self'; connect-src 'self' https://qjbzdwdziwbzaontfyeq.supabase.co wss://qjbzdwdziwbzaontfyeq.supabase.co https://rycgmzazuydivjszgnje.supabase.co wss://rycgmzazuydivjszgnje.supabase.co; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-Du+OJKJSbdUgz5nrHeWWINvez6XKDDU/tyj/5c2uvwo=' https://unpkg.com; frame-src 'none'; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://tile.openstreetmap.org; font-src 'self'; media-src 'self'; connect-src 'self' https://qjbzdwdziwbzaontfyeq.supabase.co wss://qjbzdwdziwbzaontfyeq.supabase.co https://rycgmzazuydyvjszgnje.supabase.co wss://rycgmzazuydyvjszgnje.supabase.co; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests
 
 # Cache navigateur : la police ne change jamais ; les photos 7 jours (pas "immutable" : une photo remplacée sous le même nom doit finir par se mettre à jour)
 /fonts/*
