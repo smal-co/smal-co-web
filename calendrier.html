@@ -46,13 +46,13 @@
   </div>
 </div></header>
 
-<!-- Écran d'entrée : choix du calendrier (3 cartes), puis code team, puis prénom -->
+<!-- Écran d'entrée : e-mail + mot de passe (le calendrier visible dépend du compte) -->
 <section class="gate" id="gate" hidden>
   <div class="wrap gate-in">
     <div class="eyebrow">Réservé aux membres · Saison 2027</div>
-    <h1 class="disp">Choisis ton <em>calendrier</em></h1>
+    <h1 class="disp">Connexion au <em>calendrier</em></h1>
     <!-- Mêmes cartes que la section des pôles de l'accueil du site -->
-    <div class="poles" id="poles">
+    <div class="poles" id="poles" hidden>
       <button type="button" class="pole p-velo" data-v="velo" aria-pressed="false">
         <img src="img/maillot2.webp" alt="" width="800" height="533" decoding="async">
         <span class="pole-foot"><span class="pole-label"><i></i>Calendrier Cyclisme</span><span class="pole-arrow" aria-hidden="true">→</span></span>
@@ -68,7 +68,7 @@
     </div>
     <!-- Panneau « verre dépoli » centré sous la carte choisie (les deux autres cartes sont masquées) -->
     <div class="gate-panel" id="gatePanel" hidden>
-      <button class="link gate-back" type="button" id="gateBack">← Changer de calendrier</button>
+      <button class="link gate-back" type="button" id="gateBack" hidden>← Changer de calendrier</button>
       <!-- Connexion personnelle (Supabase) : un seul formulaire visible à la fois -->
       <form id="loginForm" data-panel="login" novalidate>
         <label>Adresse e-mail<input id="loginEmail" type="email" autocomplete="username" inputmode="email" maxlength="200" required></label>

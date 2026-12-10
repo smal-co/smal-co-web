@@ -506,3 +506,6 @@ input[type=checkbox]{min-height:0}
 body.offline{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .toast{border-radius:999px;background:rgba(40,40,48,.85);color:var(--text);font:600 14px var(--sans);letter-spacing:0;text-transform:none;padding:12px 20px}
 .count{font:700 11px var(--sans)}
+
+/* Écran de connexion : pas d'onglets de pôle (le compte décide du calendrier visible) */
+body:has(#gate:not([hidden])) .tabs{display:none}

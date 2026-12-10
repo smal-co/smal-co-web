@@ -216,7 +216,7 @@
   function showGate(panel) {
     $('#app').hidden = true; $('#gate').hidden = false;
     showPanel(panel || 'login');
-    if (panel) pickView(gateView || 'all'); else pickView(null);
+    pickView(gateView || 'all'); // plus de choix de carte : le formulaire s'affiche tout de suite
   }
   // Étape 1 : choix d'une carte. Les deux autres s'effacent, puis la carte et le code se centrent.
   var focusT = null;
