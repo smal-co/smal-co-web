@@ -4,11 +4,37 @@
 //  membership_requests) ; un administrateur l'accepte ou la refuse.
 //  Écrit avec la clé SECRÈTE côté serveur : le navigateur, lui, n'a aucun
 //  droit d'écriture sur cette table.
+//  Le bureau est prévenu par e-mail (Resend, mêmes réglages que /api/contact).
 //  shortcut: anti-robot = champ piège seulement ; ajouter Cloudflare Turnstile si des spams arrivent.
+//
+//  RÈGLE DES E-MAILS DU CALENDRIER (demandes d'invitation, d'assistance,
+//  alertes admin) : destinataire UNIQUE = boîte Gmail de l'association, et
+//  objet qui commence TOUJOURS par « [SMAL Calendrier] » (filtre Gmail ->
+//  libellé « App Calendrier »). Tout nouvel e-mail du calendrier passe par
+//  mailBureau() ci-dessous.
 // =====================================================================
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const ASSO_GMAIL = 'smal.partner@gmail.com';
+const PREFIX = '[SMAL Calendrier] ';
 
-export async function onRequestPost({ request, env }) {
+// E-mail au bureau : destinataire fixe, préfixe imposé, texte brut (aucun HTML injectable).
+function mailBureau(env, subject, text, replyTo) {
+  if (!env.RESEND_API_KEY) { console.error('mailBureau : RESEND_API_KEY absente'); return Promise.resolve(false); }
+  return fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from: env.CONTACT_FROM || 'Calendrier SMAL & CO <onboarding@resend.dev>',
+      to: ASSO_GMAIL,
+      ...(replyTo ? { reply_to: replyTo } : {}),
+      subject: PREFIX + String(subject).replace(/[\r\n]+/g, ' ').slice(0, 150),
+      text,
+    }),
+  }).then(async (r) => { if (!r.ok) console.error('mailBureau', r.status, await r.text()); return r.ok; })
+    .catch((err) => { console.error('mailBureau', err); return false; });
+}
+
+export async function onRequestPost({ request, env, waitUntil }) {
   const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
   try {
     if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ ok: false, error: 'Demandes indisponibles pour le moment.' }, 503);
@@ -40,6 +66,13 @@ export async function onRequestPost({ request, env }) {
     if (!res.ok && res.status !== 409) {
       console.error('inscription', res.status, await res.text());
       return json({ ok: false, error: "La demande n'a pas pu être enregistrée. Réessaie plus tard." }, 502);
+    }
+    // Nouvelle demande seulement (pas de doublon) ; envoyé en fond, un échec n'annule pas la demande déjà enregistrée.
+    if (res.ok) {
+      const who = (first + ' ' + last).trim();
+      waitUntil(mailBureau(env, `Demande d'invitation : ${who}`,
+        `Nouvelle demande d'accès au calendrier.\n\nPrénom : ${first}\nNom : ${last || '—'}\nE-mail : ${email}\n\nMessage :\n${message || '—'}\n\n`
+        + `À accepter ou refuser dans le calendrier : menu du compte > Membres (admin).\n`, email));
     }
     return json({ ok: true });
   } catch (err) {
