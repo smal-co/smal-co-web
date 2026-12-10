@@ -179,9 +179,9 @@ body.offline{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 /* --- 6. En-tête de page --- */
 .hero{padding:clamp(36px,6vw,80px) 0 clamp(26px,4vw,40px);border-bottom:1px solid var(--line);position:relative;overflow:hidden;isolation:isolate}
 /* Photo de fond selon la vue : très fondue (≈14 %), désaturée, qui disparaît dans le noir sur les bords et vers le bas. Vue « Tout » : fond uni. */
-.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:center 40%/cover no-repeat;opacity:0;filter:grayscale(.4) brightness(.85);transition:opacity .5s var(--ease);pointer-events:none;-webkit-mask-image:radial-gradient(ellipse 80% 95% at 65% 25%,#000 30%,transparent 100%);mask-image:radial-gradient(ellipse 80% 95% at 65% 25%,#000 30%,transparent 100%)}
-body[data-view=velo] .hero::before{background-image:url(../img/calendrier/fond-velo.webp);opacity:.14}
-body[data-view=trail] .hero::before{background-image:url(../img/calendrier/fond-trail.webp);opacity:.14}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:center 40%/cover no-repeat;opacity:0;filter:grayscale(.25) brightness(1);transition:opacity .5s var(--ease);pointer-events:none;-webkit-mask-image:radial-gradient(ellipse 80% 95% at 65% 25%,#000 30%,transparent 100%);mask-image:radial-gradient(ellipse 80% 95% at 65% 25%,#000 30%,transparent 100%)}
+body[data-view=velo] .hero::before{background-image:url(../img/calendrier/fond-velo.webp);opacity:.24}
+body[data-view=trail] .hero::before{background-image:url(../img/calendrier/fond-trail-guerledan.webp);opacity:.26;background-position:right 30%}
 .hero::after{content:"";position:absolute;right:-10%;top:-40%;width:60%;height:180%;background:radial-gradient(closest-side,color-mix(in srgb,var(--acc) 22%,transparent),transparent);pointer-events:none}
 .hero h1{font-size:clamp(46px,9vw,112px);margin:14px 0 18px}
 .hero p{color:var(--muted);max-width:560px}
@@ -651,9 +651,9 @@ body.offline .cmt-form,body.offline .cmt-del{display:none}
    ===================================================================== */
 /* Jours des mois précédent / suivant : fond qui glisse vers le noir et contenu
    de plus en plus estompé en s'éloignant du mois affiché (--far : 0 -> 1). */
-.day.out{background:color-mix(in srgb,var(--bg) calc(35% + var(--far,0) * 65%),var(--bg2))}
-.day.out>*,.day.out .n{opacity:calc(.46 - var(--far,0) * .28);transition:opacity .2s}
-.day.out .chip{filter:saturate(.55)}
+.day.out{background:color-mix(in srgb,var(--bg) calc(25% + var(--far,0) * 45%),var(--bg2))}
+.day.out>*,.day.out .n{opacity:calc(.8 - var(--far,0) * .35);transition:opacity .2s}
+.day.out .chip{filter:saturate(.8)}
 .day.out:hover>*,.day.out:hover .n{opacity:.85}
 
 /* Fiche profil : grande photo plein cadre, fondu vers le fond de la carte */
