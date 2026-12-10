@@ -347,7 +347,7 @@
   $('#statusOut').addEventListener('click', logout);
 
   // Temps réel : une course ou une réponse change ailleurs -> on recharge (regroupé).
-  var channel = null, rtTimer = null;
+  var channel = null, rtTimer = null, rtOk = false, lastLoad = 0;
   function listen() {
     if (channel) return;
     var soon = function () {
@@ -360,7 +360,7 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'event_comments' }, function () { if (st.open) loadComments(st.open); soon(); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_user_id=eq.' + session.membre },
         function (p) { toast('🔔 ' + p.new.title); loadNotifs(); })
-      .subscribe();
+      .subscribe(function (status) { rtOk = status === 'SUBSCRIBED'; });
     loadNotifs();
   }
 
@@ -378,6 +378,7 @@
   function load() {
     if (!session || !navigator.onLine) return Promise.resolve(); // hors ligne : on garde l'affichage
     if (loading) return loading;
+    lastLoad = Date.now();
     loading = api('list').then(function (d) {
       st.courses = d.courses; st.corbeille = d.corbeille; st.membres = d.membres; st.moi = d.moi; st.profiles = d.profiles;
       st.ready = true; notice(''); render(); saveOffline(d);
@@ -471,7 +472,7 @@
     fill(box, h('div', { class: 'sec-t' }, fmt(k, { weekday: 'long', day: 'numeric', month: 'long' })),
       list.length ? h('div', { class: 'list' }, list.map(item)) : h('div', { class: 'meta' }, 'Aucune course ce jour-là.'));
   }
-  function goMonth(n) { st.month = new Date(st.month.getFullYear(), st.month.getMonth() + n, 1); renderGrid(n); }
+  function goMonth(n, keepDay) { if (!keepDay) st.day = null; st.month = new Date(st.month.getFullYear(), st.month.getMonth() + n, 1); renderGrid(n); }
 
   // Liste « À venir » avec les badges.
   function badges(c) {
@@ -888,7 +889,7 @@
   // Menu du compte (avatar en haut à droite)
   function menu(open) { $('#meMenu').hidden = !open; $('#meBtn').setAttribute('aria-expanded', String(open)); }
   $('#meBtn').addEventListener('click', function (e) { e.stopPropagation(); menu($('#meMenu').hidden); });
-  document.addEventListener('click', function (e) { if (!$('#meMenu').hidden && (!e.target.closest('#meMenu') || e.target.closest('button'))) menu(false); });
+  document.addEventListener('click', function (e) { if (!$('#meMenu').hidden && (!e.target.closest('#meMenu') || e.target.closest('button, a'))) menu(false); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu(false); });
   $('#infoForm').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -1133,7 +1134,7 @@
   }
   // Recadre au centre au format W x H (au plus), JPEG (photos d'iPhone comprises).
   // Profil : carré 512 px (net sur écran Retina) ; course : bandeau 16/9 de 1280 px.
-  function shrink(file, W, H) {
+  function shrink(file, W, H, maxKo) {
     W = W || 512; H = H || W;
     return createImageBitmap(file).then(function (bmp) {
       var r = W / H, sw = Math.min(bmp.width, bmp.height * r), sh = sw / r;
@@ -1141,7 +1142,10 @@
       cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
       var g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
       g.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, cv.width, cv.height);
-      return new Promise(function (ok, ko) { cv.toBlob(function (b) { if (b) ok(b); else ko(new Error('photo')); }, 'image/jpeg', W > 600 ? 0.8 : 0.86); });
+      // Qualité la plus haute qui tient sous maxKo (limite de l'espace de stockage), sans perte visible.
+      var enc = function (q) { return new Promise(function (ok, ko) { cv.toBlob(function (b) { if (b) ok(b); else ko(new Error('photo')); }, 'image/jpeg', q); }); };
+      var tryQ = function (i) { var qs = [0.9, 0.85, 0.8, 0.72, 0.62]; return enc(qs[i]).then(function (b) { return b.size <= (maxKo || 580) * 1024 || i === qs.length - 1 ? b : tryQ(i + 1); }); };
+      return tryQ(0);
     });
   }
 
@@ -1288,7 +1292,7 @@
     file.addEventListener('change', function () {
       var fl = file.files[0]; if (!fl) return;
       $('#pErr').textContent = '';
-      shrink(fl, 720).then(function (b) { newPhoto = b; removePhoto = false; return asDataUrl(b); })
+      shrink(fl, 1080, 1080, 290).then(function (b) { newPhoto = b; removePhoto = false; return asDataUrl(b); })
         .then(function (src) { preview.classList.remove('phero-ini'); preview.classList.add('in'); fill(preview, h('img', { src: src, alt: '' })); })
         .catch(function () { $('#pErr').textContent = 'Photo illisible : essaie une autre image.'; });
     });
@@ -1411,7 +1415,7 @@
   $('#next').addEventListener('click', function () { goMonth(1); });
   $('#todayBtn').addEventListener('click', function () {
     var n = (today().getFullYear() - st.month.getFullYear()) * 12 + today().getMonth() - st.month.getMonth();
-    st.day = iso(today()); goMonth(n);
+    st.day = iso(today()); goMonth(n, true);
   });
   // Glisser le doigt sur la grille : mois suivant / précédent (comme le Calendrier de l'iPhone).
   var touch0 = null;
@@ -1467,8 +1471,10 @@
   // fenêtre n'est ouverte, et à chaque retour sur l'onglet ou l'appli.
   // Pas de rechargement pendant une saisie (fenêtre ouverte, covoiturage, message en cours d'écriture).
   function quiet() { var a = document.activeElement; return !document.querySelector('.modal.on') && !st.covoitDraft && !(a && a.id === 'cmtText' && a.value); }
-  setInterval(function () { if (document.visibilityState === 'visible' && quiet()) load(); }, 60000);
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') load(); });
+  // Économie de requêtes : le temps réel prévient des changements ; on ne relit tout (4 requêtes) que s'il est coupé
+  // (toutes les 5 min) ou au retour sur l'appli après plus de 2 min d'absence.
+  setInterval(function () { if (!rtOk && document.visibilityState === 'visible' && quiet() && Date.now() - lastLoad > 290000) load(); }, 60000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - lastLoad > 120000) load(); });
 
   /* -------------------------------------------------------------------
      APPLI INSTALLABLE (PWA)

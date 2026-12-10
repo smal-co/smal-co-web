@@ -714,3 +714,20 @@ body.offline .cmt-form,body.offline .cmt-del{display:none}
 .tc-txt{position:absolute;left:12px;right:12px;bottom:12px;z-index:2;display:grid;gap:5px}
 .tc-txt b{font-size:clamp(19px,2.2vw,24px);line-height:.95;text-transform:uppercase;overflow-wrap:anywhere}
 .tc-txt small{font:500 12.5px/1.3 var(--sans);color:rgba(255,255,255,.82);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* =====================================================================
+   14. Finitions avant partage (photo moins haute, lien du site, mobile)
+   ===================================================================== */
+/* Fiche profil : photo plus basse pour voir nom, phrase, disciplines, spécialités et compteurs d'un coup d'œil */
+.phero{aspect-ratio:16/10;max-height:min(360px,40vh)}
+@media(max-width:620px){.phero{aspect-ratio:4/3;max-height:42vh}}
+.phero-img img,.tc-img img,.av img{object-fit:cover;object-position:center 28%}
+#profileBody .pstats{margin-top:14px}
+#profileBody .admin-sec{margin-top:16px}
+/* Lien « Site officiel » dans le menu du compte (mêmes dimensions que les boutons) */
+.menu a{display:flex;align-items:center;min-height:44px;padding:10px 12px;border-radius:12px;font:500 15px var(--sans);color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent}
+.menu a:hover{background:rgba(255,255,255,.08)}
+/* Petits écrans : aucune ligne ne dépasse (administration, listes) */
+.card{overflow-x:hidden;overflow-wrap:anywhere}
+#adminModal .trow,#trashModal .trow{flex-wrap:wrap}
+#adminModal .trow>.links{margin-left:auto}
