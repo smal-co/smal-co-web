@@ -128,7 +128,7 @@
       return Promise.all([
         sb.from('events').select('*').order('event_date'),
         sb.from('event_participants').select('*'),
-        sb.from('profiles').select('id, first_name, last_name, avatar_url, primary_discipline, secondary_disciplines, bio, location, joined_on, account_status, notification_prefs'),
+        sb.from('profiles').select('*'), // toutes les colonnes : marche avant comme après la migration 008 (disciplines, spécialités)
         sb.from('event_comments').select('event_id') // nombre de messages par course (sans erreur si la discussion n'existe pas encore en base)
       ]).then(function (r) {
         var events = chk(r[0]), parts = chk(r[1]), profiles = chk(r[2]);
@@ -444,7 +444,10 @@
       var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
       if (i >= 35 && d.getMonth() !== m.getMonth()) break;
       var k = iso(d);
-      var cls = ['day', d.getMonth() !== m.getMonth() && 'out', (i % 7) >= 5 && 'we', k === t && 'today', k === st.day && 'sel'].filter(Boolean).join(' ');
+      var out = d.getMonth() !== m.getMonth(), before = out && i < 7;
+      var cls = ['day', out && 'out', before && 'prev', out && !before && 'next', (i % 7) >= 5 && 'we', k === t && 'today', k === st.day && 'sel'].filter(Boolean).join(' ');
+      // Jours des mois voisins : de plus en plus estompés en s'éloignant du mois affiché (0 = collé, 1 = le plus loin).
+      var far = out ? Math.min(1, ((before ? offset - i : d.getDate()) - 1) / 6) : 0;
       var chips = list.filter(function (c) { return k >= c.date_debut && k <= (c.date_fin || c.date_debut); }).map(function (c) {
         var g = going(c).length;
         return h('button', { type: 'button', class: 'chip' + (iGo(c) ? ' mine' : ''), style: '--c:' + COLOR[c.pole], 'data-id': c.id, title: c.nom + (c.lieu ? ' — ' + c.lieu : '') },
@@ -453,7 +456,7 @@
       var dls = list.filter(function (c) { return c.cloture_inscriptions === k; }).map(function (c) {
         return h('button', { type: 'button', class: 'dl', 'data-id': c.id, title: 'Clôture des inscriptions : ' + c.nom }, '⏳ ' + c.nom);
       });
-      cells.push(h('div', { class: cls, 'data-day': k }, h('span', { class: 'n' }, d.getDate()), chips, dls));
+      cells.push(h('div', { class: cls, 'data-day': k, style: out ? '--far:' + far.toFixed(2) : null }, h('span', { class: 'n' }, d.getDate()), chips, dls));
     }
     var g = $('#grid'); fill(g, cells);
     if (dir) { g.classList.remove('slide-l', 'slide-r'); void g.offsetWidth; g.classList.add(dir > 0 ? 'slide-l' : 'slide-r'); }
@@ -1102,9 +1105,31 @@
     return el;
   }
   function profile(id) { return st.profiles.find(function (p) { return p.id === id; }); }
+  // Disciplines et spécialités par sport (valeurs « velo:… » / « trail:… », même liste que la migration 008).
+  var SPORT = {
+    velo: { name: 'Vélo', team: 'Team Vélo',
+      disc: [['route', 'Route'], ['vtt', 'VTT'], ['piste', 'Piste'], ['gravel', 'Gravel'], ['cyclocross', 'Cyclo-cross']],
+      spec: [['rouleur', 'Rouleur'], ['grimpeur', 'Grimpeur'], ['puncheur', 'Puncheur'], ['sprinteur', 'Sprinteur'], ['polyvalent', 'Polyvalent'], ['baroudeur', 'Baroudeur']] },
+    trail: { name: 'Trail / Running', team: 'Team Trail',
+      disc: [['trail', 'Trail'], ['bitume', 'Route / Bitume'], ['cross', 'Cross'], ['marathon', 'Marathon']],
+      spec: [['5-10', '5-10 km'], ['10-20', '10-20 km'], ['20-30', '20-30 km'], ['30-60', '30-60 km'], ['60+', '60 km et +'], ['ultra', 'Ultra-trail'], ['kv', 'Kilomètre vertical']] }
+  };
+  function label(key) { // 'velo:grimpeur' -> 'Grimpeur'
+    var k = String(key).split(':'), s = SPORT[k[0]]; if (!s) return '';
+    var f = s.disc.concat(s.spec).find(function (x) { return x[0] === k[1]; }); return f ? f[1] : '';
+  }
+  // Sports d'un membre : ses pôles (un compte sans pôle, ex. admin, peut renseigner les deux).
+  function sportsOf(p) { var ps = (p.poles || []).filter(function (x) { return SPORT[x]; }); return ps.length ? ps : ['velo', 'trail']; }
   function disciplines(p) {
-    var all = [p.primary_discipline].concat(p.secondary_disciplines || []).filter(Boolean);
+    var nw = (p.disciplines || []).map(label).filter(Boolean);
+    if (nw.length) return nw.join(' · ');
+    var all = [p.primary_discipline].concat(p.secondary_disciplines || []).filter(Boolean); // anciens profils (avant 008)
     return all.filter(function (d, i) { return all.indexOf(d) === i; }).map(function (d) { return DISC[d]; }).join(' · ');
+  }
+  function polesTxt(p) { return (p.poles || []).filter(function (x) { return SPORT[x]; }).map(function (x) { return SPORT[x].team; }).join(' · '); }
+  // Pilules « verre » : disciplines et spécialités, avec la pastille de couleur du sport.
+  function pills(keys) {
+    return h('div', { class: 'gpills' }, keys.map(function (k) { var l = label(k); return l ? h('span', { class: 'gpill', 'data-sport': k.split(':')[0] }, l) : null; }));
   }
   // Recadre au centre au format W x H (au plus), JPEG (photos d'iPhone comprises).
   // Profil : carré 512 px (net sur écran Retina) ; course : bandeau 16/9 de 1280 px.
@@ -1120,15 +1145,42 @@
     });
   }
 
+  /* -------------------------------------------------------------------
+     MA TEAM : trombinoscope du pôle. Cloison stricte : on n'affiche que
+     les membres rattachés au pôle choisi, parmi les pôles du compte
+     (la base, elle, ne renvoie déjà que les membres des pôles du compte).
+     ----------------------------------------------------------------- */
+  var teamPole = null;
+  function myPoles() { return (session && session.poles) || ['velo', 'trail']; }
+  function teamOf(pole) {
+    var mp = myPoles();
+    return st.profiles.filter(function (p) {
+      var ps = p.poles || [];
+      return p.account_status === 'active' && (pole === 'all' ? ps.some(function (x) { return mp.indexOf(x) >= 0; }) : ps.indexOf(pole) >= 0);
+    }).sort(function (a, b) { return fullName(a).localeCompare(fullName(b), 'fr'); });
+  }
+  function teamCard(p) {
+    var mine = function (k) { return teamPole === 'all' || k.indexOf(teamPole + ':') === 0; }; // carte filtrée : seulement le sport affiché
+    var discs = (p.disciplines || []).filter(mine).map(label).filter(Boolean).join(' · ');
+    var specs = (p.specialties || []).filter(mine).map(label).filter(Boolean).slice(0, 2).join(' · ');
+    return h('button', { type: 'button', class: 'tcard', 'data-profile': p.id, 'aria-label': fullName(p) },
+      p.avatar_url ? photo('avatars', p.avatar_url, 'tc-img') : h('span', { class: 'ph tc-img tc-ini in', 'aria-hidden': 'true' }, initials(p)),
+      h('span', { class: 'tc-txt' }, h('b', { class: 'disp' }, fullName(p)),
+        h('small', null, [(p.disciplines || []).length ? discs : disciplines(p), specs].filter(Boolean).join(' · ') || polesTxt(p) || 'Membre SMAL & CO')));
+  }
   function openTeam() {
-    var list = st.profiles.filter(function (p) { return p.account_status === 'active'; });
-    fill($('#teamList'), list.map(function (p) {
-      return h('button', { type: 'button', class: 'member', 'data-profile': p.id }, avatar(p),
-        h('span', null, h('b', null, fullName(p)), h('small', null, disciplines(p) || 'Membre')));
-    }));
+    var mp = myPoles();
+    if (!teamPole || (teamPole === 'all' ? mp.length < 2 : mp.indexOf(teamPole) < 0)) teamPole = st.disc === 'all' ? (mp.length > 1 ? 'all' : mp[0]) : st.disc;
+    if (mp.indexOf(teamPole) < 0 && teamPole !== 'all') teamPole = mp[0];
+    var seg = $('#teamSeg'); seg.hidden = mp.length < 2;
+    seg.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.t === teamPole)); });
+    var list = teamOf(teamPole);
+    $('#teamEyebrow').textContent = (teamPole === 'all' ? 'Toute la team' : SPORT[teamPole].team) + ' · ' + plural(list.length, 'membre');
+    fill($('#teamList'), list.length ? list.map(teamCard) : h('div', { class: 'meta' }, 'Aucun membre actif dans ce pôle pour l\'instant.'));
     $('#teamModal').classList.add('on');
   }
   $('#teamBtn').addEventListener('click', openTeam);
+  $('#teamSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { teamPole = b.dataset.t; openTeam(); } });
 
   /* -------------------------------------------------------------------
      STATISTIQUES D'ÉQUIPE (calculées sur ce qui est déjà chargé : pôle
@@ -1187,13 +1239,13 @@
         h('div', { class: 'date' }, h('b', null, parse(x.c.date_debut).getDate()), h('span', null, fmt(x.c.date_debut, { month: 'short', year: '2-digit' }))),
         h('div', null, h('h4', null, x.c.nom), h('div', { class: 'meta' }, LABEL[x.r.statut] + (x.c.lieu ? ' · ' + x.c.lieu : ''))));
     };
+    var specs = p.specialties || [], discs = p.disciplines || [];
     fill($('#profileBody'),
-      h('div', { class: 'phead' }, avatar(p, 'lg'),
-        h('div', null,
-          h('div', { class: 'eyebrow' }, disciplines(p) || 'Membre SMAL & CO'),
-          h('h2', { class: 'disp' }, fullName(p)),
-          h('div', { class: 'meta' }, [p.location, p.joined_on && 'Membre depuis ' + fmt(p.joined_on, { month: 'long', year: 'numeric' })].filter(Boolean).join(' · ')))),
-      p.bio ? h('p', { class: 'notes' }, p.bio) : null,
+      phero(p),
+      p.bio ? h('p', { class: 'pquote' }, p.bio) : null,
+      discs.length ? [h('div', { class: 'sec-t admin-sec' }, 'Disciplines'), pills(discs)]
+        : disciplines(p) ? [h('div', { class: 'sec-t admin-sec' }, 'Disciplines'), h('div', { class: 'gpills' }, h('span', { class: 'gpill' }, disciplines(p)))] : null,
+      specs.length ? [h('div', { class: 'sec-t admin-sec' }, specs.length > 1 ? 'Spécialités' : 'Spécialité'), pills(specs)] : null,
       h('div', { class: 'stats pstats' },
         h('div', null, h('b', null, next.length), h('span', null, 'À venir')),
         h('div', null, h('b', null, past.length), h('span', null, 'Courses faites'))),
@@ -1202,47 +1254,71 @@
       h('div', { class: 'sec-t admin-sec' }, 'Historique'),
       past.length ? h('div', { class: 'list' }, past.map(row)) : h('div', { class: 'meta' }, 'Pas encore de course passée dans le calendrier.'));
     fill($('#profileFoot'),
+      st.fromTeam ? h('button', { type: 'button', class: 'btn ghost', onclick: function () { closeModals(); openTeam(); } }, '← Ma Team') : null,
       id === st.moi ? h('button', { type: 'button', class: 'btn', onclick: function () { openNotifs(true); } }, 'Mes notifications') : null,
       id === st.moi || st.admin ? h('button', { type: 'button', class: 'btn', onclick: function () { editProfile(p); } }, id === st.moi ? 'Modifier mon profil' : 'Modifier ce profil') : null,
       h('button', { type: 'button', class: 'btn primary', 'data-close': true }, 'Fermer'));
     $('#profileModal').classList.add('on');
   }
 
+  // En-tête de la fiche : grande photo plein cadre, fondu sombre, nom (Impact) et ville par-dessus. Jamais l'e-mail.
+  function phero(p, img) {
+    return h('div', { class: 'phero' },
+      img || (p.avatar_url ? photo('avatars', p.avatar_url, 'phero-img') : h('span', { class: 'ph phero-img phero-ini in', 'aria-hidden': 'true' }, initials(p))),
+      h('button', { type: 'button', class: 'close phero-x', 'data-close': true, 'aria-label': 'Fermer' }, '✕'),
+      h('div', { class: 'phero-txt' },
+        h('div', { class: 'eyebrow' }, polesTxt(p) || 'Membre SMAL & CO'),
+        h('h2', { class: 'disp' }, fullName(p)),
+        h('div', { class: 'phero-meta' }, [p.location, p.joined_on && 'Membre depuis ' + fmt(p.joined_on, { month: 'long', year: 'numeric' })].filter(Boolean).join(' · '))));
+  }
+  // Choix en pilules (cases à cocher) pour un sport : disciplines ou spécialités.
+  function chooser(sport, kind, chosen) {
+    return h('div', { class: 'pole-pick choose' }, SPORT[sport][kind].map(function (x) {
+      var v = sport + ':' + x[0];
+      return h('label', { class: 'pill-check', 'data-sport': sport }, h('input', { type: 'checkbox', value: v, 'data-kind': kind, checked: chosen.indexOf(v) >= 0 }), x[1]);
+    }));
+  }
+
   // Modification : le membre change sa photo, ses disciplines, sa ville, sa présentation ;
   // un admin peut aussi corriger le prénom et le nom (la base refuse ces deux champs aux autres).
   function editProfile(p) {
     var newPhoto = null, removePhoto = false;
-    var preview = avatar(p, 'lg');
+    var preview = p.avatar_url ? photo('avatars', p.avatar_url, 'phero-img') : h('span', { class: 'ph phero-img phero-ini in', 'aria-hidden': 'true' }, initials(p));
     var file = h('input', { type: 'file', accept: 'image/*', id: 'pPhoto', class: 'trap' });
     file.addEventListener('change', function () {
       var fl = file.files[0]; if (!fl) return;
       $('#pErr').textContent = '';
-      shrink(fl).then(function (b) { newPhoto = b; removePhoto = false; return asDataUrl(b); })
-        .then(function (src) { fill(preview, h('img', { src: src, alt: '' })); })
+      shrink(fl, 720).then(function (b) { newPhoto = b; removePhoto = false; return asDataUrl(b); })
+        .then(function (src) { preview.classList.remove('phero-ini'); preview.classList.add('in'); fill(preview, h('img', { src: src, alt: '' })); })
         .catch(function () { $('#pErr').textContent = 'Photo illisible : essaie une autre image.'; });
     });
+    var discs = p.disciplines || [], specs = p.specialties || [];
     var f = h('form', { class: 'form', id: 'profileForm', novalidate: true },
-      h('div', { class: 'full phead' }, preview,
-        h('div', { class: 'links' },
-          h('label', { class: 'btn', for: 'pPhoto' }, p.avatar_url ? 'Changer la photo' : 'Ajouter une photo'), file,
-          p.avatar_url ? h('button', { type: 'button', class: 'btn ghost', onclick: function () { removePhoto = true; newPhoto = null; fill(preview, initials(p)); } }, 'Retirer') : null)),
+      h('div', { class: 'full links pphoto' },
+        h('label', { class: 'btn', for: 'pPhoto' }, p.avatar_url ? 'Changer la photo' : 'Ajouter une photo'), file,
+        p.avatar_url ? h('button', { type: 'button', class: 'btn ghost', onclick: function () {
+          removePhoto = true; newPhoto = null; preview.classList.add('phero-ini'); fill(preview, initials(p));
+        } }, 'Retirer') : null),
       st.admin ? h('label', null, 'Prénom *', h('input', { id: 'pFirst', maxlength: '40', value: p.first_name })) : null,
       st.admin ? h('label', null, 'Nom', h('input', { id: 'pLast', maxlength: '60', value: p.last_name || '' })) : null,
-      h('label', null, 'Discipline principale', h('select', { id: 'pMain' }, h('option', { value: '' }, '—'),
-        Object.keys(DISC).map(function (k) { return h('option', { value: k, selected: p.primary_discipline === k }, DISC[k]); }))),
+      h('label', { class: 'full' }, 'Ta petite phrase', h('textarea', { id: 'pBio', maxlength: '200', rows: '2', placeholder: 'Ex. « Toujours partant pour une sortie qui grimpe. »' }, p.bio || ''),
+        h('small', { class: 'hint' }, 'Visible par les membres de ton pôle. Pas d\'information de santé, d\'adresse ni de téléphone.')),
       h('label', null, 'Ville ou secteur', h('input', { id: 'pLoc', maxlength: '60', value: p.location || '', placeholder: 'Brest (29)' })),
-      h('fieldset', { class: 'full checks' }, h('legend', null, 'Autres disciplines'),
-        Object.keys(DISC).map(function (k) { return h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k, checked: (p.secondary_disciplines || []).indexOf(k) >= 0 }), DISC[k]); })),
       h('label', null, 'Arrivée dans l\'association', h('input', { type: 'date', id: 'pJoined', value: p.joined_on || '' })),
-      h('label', { class: 'full' }, 'Présentation', h('textarea', { id: 'pBio', maxlength: '500', placeholder: 'Ton parcours, tes objectifs de la saison…' }, p.bio || ''),
-        h('small', { class: 'hint' }, 'Visible par les membres. Pas d\'information de santé, d\'adresse ni de téléphone.')),
+      sportsOf(p).map(function (sp) {
+        return h('fieldset', { class: 'full psport', 'data-sport': sp }, h('legend', null, SPORT[sp].name),
+          h('div', { class: 'sec-t' }, 'Disciplines'), chooser(sp, 'disc', discs),
+          h('div', { class: 'sec-t' }, sp === 'velo' ? 'Spécialité' : 'Distances / formats préférés'), chooser(sp, 'spec', specs));
+      }),
       h('div', { class: 'err full', id: 'pErr', role: 'alert' }));
     f.addEventListener('submit', function (e) {
       e.preventDefault();
+      var picked = function (kind) { return [].slice.call(f.querySelectorAll('input[data-kind=' + kind + ']:checked')).map(function (i) { return i.value; }); };
+      // Les choix d'un sport que le membre n'a plus (pôle retiré) sont conservés tels quels.
+      var keep = function (list) { return list.filter(function (v) { return sportsOf(p).indexOf(v.split(':')[0]) < 0; }); };
       var row = {
-        primary_discipline: $('#pMain').value || null, location: $('#pLoc').value.trim() || null,
-        joined_on: $('#pJoined').value || null, bio: $('#pBio').value.trim() || null,
-        secondary_disciplines: [].slice.call(f.querySelectorAll('.checks input:checked')).map(function (i) { return i.value; })
+        location: $('#pLoc').value.trim() || null, joined_on: $('#pJoined').value || null, bio: $('#pBio').value.trim() || null,
+        disciplines: keep(discs).concat(picked('disc')), specialties: keep(specs).concat(picked('spec'))
       };
       if (st.admin) {
         row.first_name = $('#pFirst').value.trim(); row.last_name = $('#pLast').value.trim() || null;
@@ -1265,7 +1341,7 @@
         return load().then(function () { openProfile(p.id); });
       }).catch(function (e2) { $('#pErr').textContent = e2.message; $('#pSave').disabled = false; });
     });
-    fill($('#profileBody'), h('div', { class: 'eyebrow' }, 'Profil'), h('h2', { class: 'disp' }, p.id === st.moi ? 'Mon profil' : fullName(p)), f);
+    fill($('#profileBody'), phero(p, preview), f);
     fill($('#profileFoot'),
       h('button', { type: 'button', class: 'btn', onclick: function () { openProfile(p.id); } }, 'Annuler'),
       h('button', { type: 'submit', class: 'btn primary', form: 'profileForm', id: 'pSave' }, 'Enregistrer'));
@@ -1351,7 +1427,7 @@
   // Un seul écouteur pour tous les boutons créés dynamiquement.
   document.addEventListener('click', function (e) {
     var t = e.target;
-    var who = t.closest('[data-profile]'); if (who && who.dataset.profile) { openProfile(who.dataset.profile); return; }
+    var who = t.closest('[data-profile]'); if (who && who.dataset.profile) { st.fromTeam = !!who.closest('#teamModal'); openProfile(who.dataset.profile); return; }
     var opener = t.closest('[data-id]'); if (opener) { closeModals(); openCourse(opener.dataset.id); return; }
     var day = t.closest('[data-day]'); if (day) { st.day = st.day === day.dataset.day ? null : day.dataset.day; renderGrid(); return; }
     if (t.closest('[data-x]') || t.id === 'scrim') { closeCourse(); return; }
