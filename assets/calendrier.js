@@ -109,7 +109,7 @@
       engagement_equipe: e.team_entry, min_coureurs: e.min_riders || 0, staff_requis: e.staff_needed, roles_staff: e.staff_roles,
       infos: e.description, distance_km: e.distance_km, denivele_m: e.elevation_gain_m, organisateur: e.organizer, site_web: e.website_url,
       created_by: e.created_by, cree_par: name[e.created_by] || e.legacy_creator,
-      modifie_par: name[e.updated_by], modifie_le: e.updated_at, reponses: reps
+      modifie_par: name[e.updated_by], modifie_le: e.updated_at, reponses: reps, image: e.image_url
     };
   }
   function toRow(c) {
@@ -128,9 +128,11 @@
       return Promise.all([
         sb.from('events').select('*').order('event_date'),
         sb.from('event_participants').select('*'),
-        sb.from('profiles').select('id, first_name, last_name, avatar_url, primary_discipline, secondary_disciplines, bio, location, joined_on, account_status, notification_prefs')
+        sb.from('profiles').select('id, first_name, last_name, avatar_url, primary_discipline, secondary_disciplines, bio, location, joined_on, account_status, notification_prefs'),
+        sb.from('event_comments').select('event_id') // nombre de messages par course (sans erreur si la discussion n'existe pas encore en base)
       ]).then(function (r) {
         var events = chk(r[0]), parts = chk(r[1]), profiles = chk(r[2]);
+        st.nComments = {}; (r[3].error ? [] : r[3].data).forEach(function (x) { st.nComments[x.event_id] = (st.nComments[x.event_id] || 0) + 1; });
         var name = {}; profiles.forEach(function (p) { name[p.id] = p.first_name; });
         var by = {};
         parts.forEach(function (x) {
@@ -202,7 +204,8 @@
     disc: 'velo',                                   // onglet : velo, trail ou all
     month: new Date(today().getFullYear(), today().getMonth(), 1),
     courses: [], corbeille: [], membres: [], profiles: [], moi: null, admin: false,
-    ready: false, open: null, edit: null, covoitDraft: null
+    ready: false, open: null, edit: null, covoitDraft: null,
+    nComments: {}, comments: {}, day: null, past: false  // discussion, jour touché dans la grille, liste « Passées »
   };
 
   /* -------------------------------------------------------------------
@@ -349,11 +352,12 @@
     if (channel) return;
     var soon = function () {
       clearTimeout(rtTimer);
-      rtTimer = setTimeout(function () { if (!document.querySelector('.modal.on') && !st.covoitDraft) load(); }, 400);
+      rtTimer = setTimeout(function () { if (quiet()) load(); }, 400);
     };
     channel = sb.channel('calendrier')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'event_participants' }, soon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'event_comments' }, function () { if (st.open) loadComments(st.open); soon(); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_user_id=eq.' + session.membre },
         function (p) { toast('🔔 ' + p.new.title); loadNotifs(); })
       .subscribe();
@@ -423,12 +427,12 @@
     var both = !session || !session.poles || session.poles.length > 1;
     document.body.dataset.poles = both ? 'both' : session.poles[0]; // un seul pôle : onglets et choix du pôle masqués
     $('#meBtn').hidden = !session;
-    if (session) fill($('#meAv'), avatar(profile(st.moi) || { first_name: session.prenom }, 'hd'));
+    if (session) { var meP = profile(st.moi) || { first_name: session.prenom }; fill($('#meAv'), avatar(meP, 'hd')); fill($('#meAvBig'), avatar(meP, 'md')); }
     $('#trashBtn').textContent = 'Corbeille' + (st.corbeille.length ? ' (' + st.corbeille.length + ')' : '');
   }
 
-  // Grille du mois, semaine du lundi au dimanche.
-  function renderGrid() {
+  // Grille du mois, semaine du lundi au dimanche. dir = 1 / -1 : glissement vers le mois suivant / précédent.
+  function renderGrid(dir) {
     var m = st.month;
     $('#calMonth').textContent = MONTHS[m.getMonth()];
     $('#calYear').textContent = m.getFullYear();
@@ -440,7 +444,7 @@
       var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
       if (i >= 35 && d.getMonth() !== m.getMonth()) break;
       var k = iso(d);
-      var cls = ['day', d.getMonth() !== m.getMonth() && 'out', (i % 7) >= 5 && 'we', k === t && 'today'].filter(Boolean).join(' ');
+      var cls = ['day', d.getMonth() !== m.getMonth() && 'out', (i % 7) >= 5 && 'we', k === t && 'today', k === st.day && 'sel'].filter(Boolean).join(' ');
       var chips = list.filter(function (c) { return k >= c.date_debut && k <= (c.date_fin || c.date_debut); }).map(function (c) {
         var g = going(c).length;
         return h('button', { type: 'button', class: 'chip' + (iGo(c) ? ' mine' : ''), style: '--c:' + COLOR[c.pole], 'data-id': c.id, title: c.nom + (c.lieu ? ' — ' + c.lieu : '') },
@@ -449,10 +453,22 @@
       var dls = list.filter(function (c) { return c.cloture_inscriptions === k; }).map(function (c) {
         return h('button', { type: 'button', class: 'dl', 'data-id': c.id, title: 'Clôture des inscriptions : ' + c.nom }, '⏳ ' + c.nom);
       });
-      cells.push(h('div', { class: cls }, h('span', { class: 'n' }, d.getDate()), chips, dls));
+      cells.push(h('div', { class: cls, 'data-day': k }, h('span', { class: 'n' }, d.getDate()), chips, dls));
     }
-    fill($('#grid'), cells);
+    var g = $('#grid'); fill(g, cells);
+    if (dir) { g.classList.remove('slide-l', 'slide-r'); void g.offsetWidth; g.classList.add(dir > 0 ? 'slide-l' : 'slide-r'); }
+    renderDay();
   }
+  // Jour touché dans la grille (utile sur téléphone, où les courses sont de fines barres) : ses courses sous la grille.
+  function renderDay() {
+    var box = $('#dayList'), k = st.day;
+    if (!k || !st.ready) { box.hidden = true; return; }
+    var list = visible().filter(function (c) { return k >= c.date_debut && k <= (c.date_fin || c.date_debut); });
+    box.hidden = false;
+    fill(box, h('div', { class: 'sec-t' }, fmt(k, { weekday: 'long', day: 'numeric', month: 'long' })),
+      list.length ? h('div', { class: 'list' }, list.map(item)) : h('div', { class: 'meta' }, 'Aucune course ce jour-là.'));
+  }
+  function goMonth(n) { st.month = new Date(st.month.getFullYear(), st.month.getMonth() + n, 1); renderGrid(n); }
 
   // Liste « À venir » avec les badges.
   function badges(c) {
@@ -465,23 +481,32 @@
     if (seekers(c).length) tags.push(h('span', { class: 'tag need' }, plural(seekers(c).length, 'cherche') + ' une place'));
     var dl = c.cloture_inscriptions ? daysTo(c.cloture_inscriptions) : null;
     if (dl !== null && dl >= 0 && dl <= 14) tags.push(h('span', { class: 'tag need' }, 'Inscr. J-' + dl));
+    if (st.nComments[c.id]) tags.push(h('span', { class: 'tag' }, '💬 ' + st.nComments[c.id]));
     return tags;
   }
+  // Une course dans une liste : date, nom, infos, badges et photo (si elle existe).
+  function item(c) {
+    var d = parse(c.date_debut);
+    return h('button', { type: 'button', class: 'item' + (c.image ? ' has-img' : ''), style: '--c:' + COLOR[c.pole], 'data-id': c.id },
+      h('div', { class: 'date' }, h('b', null, d.getDate()), h('span', null, fmt(c.date_debut, { month: 'short' }) + (d.getFullYear() !== today().getFullYear() ? ' ' + String(d.getFullYear()).slice(2) : ''))),
+      h('div', null, h('h4', null, c.nom),
+        h('div', { class: 'meta' }, [c.lieu, c.heure_depart && 'départ ' + c.heure_depart.replace(':', 'h'), c.categorie].filter(Boolean).join(' · ')),
+        h('div', { class: 'tags' }, badges(c))),
+      c.image ? photo('course-photos', c.image, 'thumb') : null);
+  }
+  // Liste de droite : « À venir » ou « Passées » (historique, la plus récente en premier).
   function renderList() {
     if (!st.ready) return;
-    var up = upcoming().slice(0, 15);
-    if (!up.length) {
-      fill($('#list'), h('div', { class: 'empty' }, h('b', null, 'Aucune course pour l\'instant'), 'Ajoute la première : date, lieu, lien d\'inscription. Toute la team la verra.'));
+    document.querySelectorAll('#listSeg button').forEach(function (b) { b.setAttribute('aria-pressed', String((b.dataset.past === '1') === st.past)); });
+    $('#listTitle').textContent = st.past ? 'Passées' : 'À venir';
+    var t = iso(today());
+    var list = st.past ? visible().filter(function (c) { return (c.date_fin || c.date_debut) < t; }).reverse().slice(0, 40) : upcoming().slice(0, 15);
+    if (!list.length) {
+      fill($('#list'), st.past ? h('div', { class: 'empty' }, h('b', null, 'Pas encore d\'historique'), 'Les courses terminées apparaîtront ici, avec qui y était.')
+        : h('div', { class: 'empty' }, h('b', null, 'Aucune course pour l\'instant'), 'Ajoute la première : date, lieu, lien d\'inscription. Toute la team la verra.'));
       return;
     }
-    fill($('#list'), up.map(function (c) {
-      var d = parse(c.date_debut);
-      return h('button', { type: 'button', class: 'item', style: '--c:' + COLOR[c.pole], 'data-id': c.id },
-        h('div', { class: 'date' }, h('b', null, d.getDate()), h('span', null, fmt(c.date_debut, { month: 'short' }))),
-        h('div', null, h('h4', null, c.nom),
-          h('div', { class: 'meta' }, [c.lieu, c.heure_depart && 'départ ' + c.heure_depart.replace(':', 'h'), c.categorie].filter(Boolean).join(' · ')),
-          h('div', { class: 'tags' }, badges(c))));
-    }));
+    fill($('#list'), list.map(item));
   }
 
   // Lien « + Mon agenda » (Google Agenda, sans prénom).
@@ -506,10 +531,15 @@
         : h('div', { class: 'none' }, 'Personne pour l\'instant');
     };
     var cv = st.covoitDraft || { covoit: m.covoit || '', places: m.covoit_places || 3, ville: m.covoit_ville || '' };
+    if (!(c.id in st.comments)) { st.comments[c.id] = null; loadComments(c.id); } // null = en cours de chargement
+    // Message en cours d'écriture : conservé quand la fiche se redessine (réponse, temps réel).
+    var ta = $('#cmtText'), draft = ta && dr.dataset.cid === c.id ? ta.value : '', typing = ta && document.activeElement === ta;
+    var pick = st.picked; st.picked = null;
 
-    dr.style.setProperty('--c', COLOR[c.pole]);
+    dr.style.setProperty('--c', COLOR[c.pole]); dr.dataset.cid = c.id;
     fill(dr,
-      h('div', { class: 'dhead' },
+      h('div', { class: 'dhead' + (c.image ? ' has-img' : '') },
+        c.image ? photo('course-photos', c.image, 'banner') : null,
         h('button', { type: 'button', class: 'close', 'data-x': true, 'aria-label': 'Fermer' }, '✕'),
         h('div', { class: 'eyebrow' }, (c.pole === 'velo' ? 'Vélo' : 'Trail') + ' · ' + (days > 0 ? 'J-' + days : days === 0 ? 'Aujourd\'hui' : 'Passée')),
         h('h2', { class: 'disp' }, c.nom),
@@ -529,7 +559,7 @@
         // Ma réponse
         h('div', null, h('div', { class: 'sec-t' }, 'Ma réponse'),
           h('div', { class: 'rsvp', role: 'group', 'aria-label': 'Ma réponse' }, STATUTS.map(function (s) {
-            return h('button', { type: 'button', class: 'st-' + s[0], 'data-st': s[0], 'aria-pressed': String(m.statut === s[0]) },
+            return h('button', { type: 'button', class: 'st-' + s[0] + (pick === s[0] ? ' pop' : ''), 'data-st': s[0], 'aria-pressed': String(m.statut === s[0]) },
               h('span', { class: 'dot', 'aria-hidden': 'true' }, ICON[s[0]]), h('span', { class: 'lbl' }, s[1]));
           }))),
         h('div', { class: 'box' },
@@ -559,6 +589,7 @@
           h('h5', null, 'Cherchent une place (' + seekers(c).length + ')'), ppl(seekers(c), function (r) { return r.covoit_ville ? ' · ' + r.covoit_ville : ''; })),
 
         c.infos ? h('div', null, h('div', { class: 'sec-t' }, 'Infos'), h('div', { class: 'notes' }, c.infos)) : null,
+        discussion(c),
         h('div', { class: 'links' },
           url ? h('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'S\'inscrire ↗') : null,
           safeUrl(c.site_web) ? h('a', { class: 'btn', href: safeUrl(c.site_web), target: '_blank', rel: 'noopener noreferrer' }, 'Site officiel ↗') : null,
@@ -568,9 +599,76 @@
         h('div', { class: 'meta' }, 'Ajoutée par ' + (c.cree_par || '?') + (c.modifie_par && c.modifie_par !== c.cree_par ? ' · modifiée par ' + c.modifie_par : '')),
         canEdit(c) ? h('button', { type: 'button', class: 'danger', 'data-del': true }, 'Supprimer la course') : null));
     dr.classList.add('on'); $('#scrim').classList.add('on'); dr.setAttribute('aria-hidden', 'false');
+    var nt = $('#cmtText'); if (nt && draft) { nt.value = draft; grow(nt); } if (nt && typing) nt.focus({ preventScroll: true });
   }
 
-  function openCourse(id) { st.open = id; st.covoitDraft = null; renderDrawer(); }
+  /* -------------------------------------------------------------------
+     DISCUSSION (messages sous chaque fiche course)
+     Lecture / écriture directes dans Supabase (table event_comments) ;
+     la base fixe l'auteur et l'heure, et applique la cloison Vélo / Trail.
+     ----------------------------------------------------------------- */
+  function when(ts) {
+    var s = (Date.now() - Date.parse(ts)) / 1000;
+    if (s < 60) return 'à l\'instant';
+    if (s < 3600) return 'il y a ' + Math.floor(s / 60) + ' min';
+    if (s < 86400) return 'il y a ' + Math.floor(s / 3600) + ' h';
+    return new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+  function grow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 180) + 'px'; t.style.overflowY = t.scrollHeight > 180 ? 'auto' : 'hidden'; }
+  function loadComments(id) {
+    if (!sb || !session || !navigator.onLine) { st.comments[id] = st.comments[id] || []; return Promise.resolve(); }
+    return sb.from('event_comments').select('id, user_id, body, created_at').eq('event_id', id).order('created_at').limit(200)
+      .then(function (r) {
+        st.comments[id] = r.error ? [] : r.data; st.nComments[id] = st.comments[id].length;
+        if (st.open === id) renderDrawer();
+      });
+  }
+  function discussion(c) {
+    var list = st.comments[c.id];
+    return h('div', { class: 'cmts' },
+      h('div', { class: 'sec-t' }, 'Discussion' + (list && list.length ? ' (' + list.length + ')' : '')),
+      !list ? h('div', { class: 'meta' }, 'Chargement…')
+        : list.length ? h('div', { class: 'cmt-list' }, list.map(function (x) {
+          var p = profile(x.user_id) || { first_name: '?' };
+          return h('div', { class: 'cmt' + (x.user_id === st.moi ? ' own' : '') },
+            h('button', { type: 'button', class: 'cmt-av', 'data-profile': x.user_id, 'aria-label': 'Profil de ' + p.first_name }, avatar(p, 'sm2')),
+            h('div', { class: 'cmt-b' },
+              h('div', { class: 'cmt-h' }, h('b', null, p.first_name), h('small', null, when(x.created_at)),
+                x.user_id === st.moi || st.admin ? h('button', { type: 'button', class: 'cmt-del', 'data-cdel': x.id, 'aria-label': 'Effacer ce message' }, '✕') : null),
+              h('p', null, x.body)));
+        }))
+        : h('div', { class: 'meta' }, 'Aucun message. Lance la discussion : horaires, rendez-vous, parcours…'),
+      h('form', { class: 'cmt-form', id: 'cmtForm', novalidate: true },
+        h('textarea', { id: 'cmtText', maxlength: '1000', rows: '1', placeholder: 'Écrire à la team…', 'aria-label': 'Ton message', oninput: function (e) { grow(e.target); } }),
+        h('button', { type: 'submit', class: 'btn primary', id: 'cmtSend' }, 'Envoyer')),
+      h('small', { class: 'hint' }, 'Visible par les membres du pôle. Pas d\'information de santé, d\'adresse ni de téléphone.'));
+  }
+  document.addEventListener('submit', function (e) {
+    if (e.target.id !== 'cmtForm') return;
+    e.preventDefault();
+    var c = st.open && course(st.open), t = $('#cmtText'), body = t.value.trim();
+    if (!c || !body) return;
+    if (!navigator.onLine) { toast('Hors connexion : réessaie au retour du réseau.'); return; }
+    $('#cmtSend').disabled = true;
+    sb.from('event_comments').insert({ event_id: c.id, body: body }).then(chk).then(function () {
+      t.value = ''; return loadComments(c.id);
+    }).catch(function (e2) { toast(e2.message); var b = $('#cmtSend'); if (b) b.disabled = false; });
+  });
+  function deleteComment(btn) {
+    if (!btn.dataset.confirm) { btn.dataset.confirm = '1'; btn.textContent = 'Effacer ?'; btn.classList.add('ask'); return; }
+    var id = btn.dataset.cdel, cid = st.open;
+    sb.from('event_comments').delete().eq('id', id).select('id').then(chk).then(function (rows) {
+      if (!rows.length) throw err('Seuls l\'auteur et les admins peuvent effacer ce message.', 403);
+      return loadComments(cid);
+    }).catch(function (e2) { toast(e2.message); });
+  }
+
+  function openCourse(id) {
+    st.open = id; st.covoitDraft = null; renderDrawer();
+    if (st.comments[id]) loadComments(id); // affiche la copie, rafraîchit en fond
+    var dr = $('#drawer'); dr.classList.add('opening'); dr.scrollTop = 0;
+    clearTimeout(dr._t); dr._t = setTimeout(function () { dr.classList.remove('opening'); }, 600);
+  }
   function closeCourse() { st.open = null; st.covoitDraft = null; renderDrawer(); if (/^#course=/.test(location.hash)) history.replaceState(null, '', '#' + st.disc); }
 
   /* -------------------------------------------------------------------
@@ -585,7 +683,7 @@
     if (rep.statut === 'pas-dispo') { rep.covoit = ''; rep.covoit_places = 0; rep.covoit_ville = ''; }
     var local = { membre_id: st.moi, prenom: session.prenom, ...rep };
     c.reponses = c.reponses.filter(function (r) { return r.membre_id !== st.moi; }).concat([local]);
-    st.covoitDraft = null; render();
+    st.covoitDraft = null; st.picked = patch.statut || null; render();
     api('respond', { course_id: c.id, reponse: rep }).then(function () { toast('Réponse enregistrée'); })
       .catch(function (err) { toast(err.message); load(); });
   }
@@ -611,6 +709,8 @@
     v('#fUrl', c && c.lien_inscription); v('#fTeamMin', c && c.min_coureurs); v('#fStaffRoles', c && c.roles_staff); v('#fNotes', c && c.infos);
     v('#fKm', c && c.distance_km); $('#fDplus').value = c && c.denivele_m != null ? c.denivele_m : ''; v('#fOrga', c && c.organisateur); v('#fSite', c && c.site_web);
     $('#fTeam').checked = !!(c && c.engagement_equipe); $('#fStaff').checked = !!(c && c.staff_requis);
+    fPhoto = { blob: null, remove: false }; $('#fPhoto').value = ''; showFormPhoto(null);
+    if (c && c.image) privImg('course-photos', c.image).then(function (src) { if (!fPhoto.blob && !fPhoto.remove) showFormPhoto(src); }, function () {});
     $('#fErr').textContent = ''; $('#fForce').hidden = true;
     // Détails facultatifs : ouverts seulement si la course en contient déjà.
     $('#fMore').open = !!(c && (c.heure_depart || c.date_fin || c.categorie || c.cloture_inscriptions || c.engagement_equipe || c.staff_requis || c.infos || c.distance_km || c.denivele_m != null || c.organisateur || c.site_web));
@@ -641,6 +741,9 @@
     var old = st.edit && course(st.edit);
     $('#fSave').disabled = true; $('#fErr').textContent = '';
     api('saveCourse', { course: c, version: old ? old.modifie_le : undefined, forcer: !!forcer }).then(function (d) {
+      // La course est enregistrée : un échec de la photo ne doit pas la faire ressaisir (doublon).
+      return savePhoto(d.course.id, old && old.image).catch(function (e2) { toast(e2.message); }).then(function () { return d; });
+    }).then(function (d) {
       $('#formModal').classList.remove('on');
       var d0 = parse(d.course.date_debut); st.month = new Date(d0.getFullYear(), d0.getMonth(), 1);
       if (st.disc !== 'all' && st.disc !== d.course.pole) st.disc = d.course.pole;
@@ -651,6 +754,28 @@
       $('#fForce').hidden = err.status !== 409 || !!old; // doublon : proposer « Ajouter quand même »
     }).then(function () { $('#fSave').disabled = false; });
   }
+  // Photo de la course : bandeau 16/9 réduit sur le téléphone, rangé dans l'espace privé « course-photos/<id de la course>/ ».
+  var fPhoto = { blob: null, remove: false };
+  function showFormPhoto(src) {
+    var p = $('#fPhotoPrev'); p.hidden = !src; fill(p, src ? h('img', { src: src, alt: '' }) : null);
+    $('#fPhotoLbl').textContent = src ? 'Changer la photo' : 'Ajouter une photo'; $('#fPhotoDel').hidden = !src;
+  }
+  $('#fPhoto').addEventListener('change', function () {
+    var fl = this.files[0]; if (!fl) return;
+    $('#fErr').textContent = '';
+    shrink(fl, 1280, 720).then(function (b) { fPhoto = { blob: b, remove: false }; return asDataUrl(b); })
+      .then(showFormPhoto).catch(function () { $('#fErr').textContent = 'Photo illisible : essaie une autre image (JPEG, PNG, HEIC).'; });
+  });
+  $('#fPhotoDel').addEventListener('click', function () { fPhoto = { blob: null, remove: true }; $('#fPhoto').value = ''; showFormPhoto(null); });
+  function savePhoto(id, old) {
+    if (!fPhoto.blob && !(fPhoto.remove && old)) return Promise.resolve();
+    var path = fPhoto.blob ? id + '/' + Date.now() + '.jpg' : null;
+    var up = path ? sb.storage.from('course-photos').upload(path, fPhoto.blob, { contentType: 'image/jpeg' })
+      .then(function (r) { if (r.error) { console.error(r.error); throw err('Course enregistrée, mais la photo n\'a pas pu être envoyée : réessaie avec « Modifier ».'); } }) : Promise.resolve();
+    return up.then(function () { return sb.from('events').update({ image_url: path }).eq('id', id).select('id').then(chk); })
+      .then(function () { if (old) sb.storage.from('course-photos').remove([old]); }); // ancienne photo, sans attendre
+  }
+
   // Les champs « Coureurs mini » et « Rôles staff » n'apparaissent que si la case est cochée.
   function syncChecks() { $('#fTeamMinBox').hidden = !$('#fTeam').checked; $('#fStaffRolesBox').hidden = !$('#fStaff').checked; }
   $('#fTeam').addEventListener('change', syncChecks); $('#fStaff').addEventListener('change', syncChecks);
@@ -837,8 +962,16 @@
      comme lues, règle les préférences et abonne ce téléphone au push.
      ----------------------------------------------------------------- */
   var notifs = [], vapidKey = null;
-  var NTYPE = { course: 'Nouvelle course', participation: 'Participation', modification: 'Modification', annulation: 'Annulation', rappel: 'Rappel', info: 'Info SMAL & CO' };
-  var PREFS = [['courses', 'Nouvelles compétitions'], ['participations', 'Participations à mes courses'], ['modifications', 'Modifications et annulations'], ['rappels', 'Rappels d\'inscription'], ['infos', 'Informations de l\'association']];
+  var NTYPE = { course: 'Nouvelle course', participation: 'Participation', modification: 'Modification', annulation: 'Annulation', rappel: 'Rappel', info: 'Info SMAL & CO', commentaire: 'Discussion', covoiturage: 'Covoiturage' };
+  // Clé enregistrée dans profiles.notification_prefs, titre, explication.
+  var PREFS = [
+    ['courses', 'Nouvelles courses de mon pôle', 'Dès qu\'un membre ajoute une course.'],
+    ['rappels', 'Clôture des inscriptions', '3 jours avant la date limite, si je suis partant ou peut-être.'],
+    ['modifications', 'Changements sur mes courses', 'Date, horaire, lieu modifiés ou course annulée.'],
+    ['participations', 'Nouveaux participants', 'Quelqu\'un rejoint une course où je vais, ou que j\'ai ajoutée.'],
+    ['commentaires', 'Messages dans les discussions', 'Sur les courses où je vais, que j\'ai ajoutées ou commentées.'],
+    ['covoiturage', 'Covoiturage', 'Places proposées ou recherchées sur mes courses.'],
+    ['infos', 'Informations de l\'association', 'Messages du bureau à toute l\'équipe.']];
   function badge() { var n = notifs.filter(function (x) { return !x.is_read; }).length; $('#notifCount').textContent = n > 9 ? '9+' : n; $('#notifCount').hidden = !n; $('#meDot').hidden = !n; }
   function loadNotifs() {
     return sb.from('notifications').select('id, event_id, notification_type, title, message, is_read, created_at')
@@ -861,19 +994,26 @@
         h('small', null, NTYPE[x.notification_type] + ' · ' + new Date(x.created_at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
     }) : h('div', { class: 'meta' }, 'Aucune notification pour l\'instant.'));
     var me = profile(st.moi), prefs = (me && me.notification_prefs) || {};
+    // Interrupteurs façon iOS : effet immédiat, enregistrement en fond, retour en arrière si refusé.
     fill($('#notifPrefs'), PREFS.map(function (p) {
-      var box = h('input', { type: 'checkbox', checked: prefs[p[0]] !== false });
-      box.addEventListener('change', function () {
-        var next = Object.assign({}, prefs); next[p[0]] = box.checked;
+      var sw = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(prefs[p[0]] !== false), 'aria-labelledby': 'pref-' + p[0] });
+      sw.addEventListener('click', function () {
+        var on = sw.getAttribute('aria-checked') !== 'true', next = Object.assign({}, prefs); next[p[0]] = on;
+        sw.setAttribute('aria-checked', String(on));
         sb.from('profiles').update({ notification_prefs: next }).eq('id', st.moi).select('id').then(chk).then(function () {
-          if (me) me.notification_prefs = next; prefs = next; toast('Préférence enregistrée');
-        }).catch(function (e) { box.checked = !box.checked; toast(e.message); });
+          if (me) me.notification_prefs = next; prefs = next;
+        }).catch(function (e) { sw.setAttribute('aria-checked', String(!on)); toast(e.message); });
       });
-      return h('label', { class: 'check' }, box, p[1]);
+      return h('div', { class: 'pref' }, h('div', null, h('b', { id: 'pref-' + p[0] }, p[1]), h('small', null, p[2])), sw);
     }));
   }
-  function openNotifs() { renderNotifs(); pushRender(); $('#notifModal').classList.add('on'); }
-  $('#notifBtn').addEventListener('click', openNotifs);
+  function openNotifs(prefsFirst) {
+    renderNotifs(); pushRender(); closeModals(); $('#notifModal').classList.add('on');
+    var card = $('#notifModal .card'); card.scrollTop = 0; $('#notifModal').scrollTop = 0;
+    if (prefsFirst === true) setTimeout(function () { $('#prefsTitle').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  }
+  $('#notifBtn').addEventListener('click', function () { openNotifs(false); });
+  $('#prefsBtn').addEventListener('click', function () { openNotifs(true); });
   $('#notifAllRead').addEventListener('click', function () { markRead(notifs.filter(function (x) { return !x.is_read; }).map(function (x) { return x.id; })); });
 
   // Push sur ce téléphone. iPhone : seulement dans l'appli installée (iOS 16.4+).
@@ -935,7 +1075,22 @@
      règle CSP à ouvrir). Réduites à 400 px avant envoi.
      ----------------------------------------------------------------- */
   var DISC = { cyclisme: 'Cyclisme', trail: 'Trail', course: 'Course à pied', multisport: 'Multisport' };
-  var avatarCache = {}; // chemin du fichier -> promesse de l'image, le temps de la visite
+  var imgCache = {}; // espace + chemin du fichier -> promesse de l'image, le temps de la visite
+  // Photo privée (profil ou course) : téléchargée avec la session, affichée en data: (fondu à l'arrivée).
+  function privImg(bucket, path) {
+    var k = bucket + '/' + path;
+    imgCache[k] = imgCache[k] || sb.storage.from(bucket).download(path).then(function (r) { if (r.error) throw r.error; return asDataUrl(r.data); });
+    return imgCache[k];
+  }
+  function photo(bucket, path, cls) {
+    var known = !!imgCache[bucket + '/' + path]; // déjà vue : pas de fondu à chaque réaffichage
+    var el = h('span', { class: 'ph ' + cls + (known ? ' in' : ''), 'aria-hidden': 'true' });
+    if (sb && navigator.onLine) privImg(bucket, path).then(function (src) {
+      fill(el, h('img', { src: src, alt: '', decoding: 'async' }));
+      if (!known) requestAnimationFrame(function () { el.classList.add('in'); });
+    }, function () {});
+    return el;
+  }
   function closeModals() { document.querySelectorAll('.modal').forEach(function (m) { m.classList.remove('on'); }); }
   function asDataUrl(blob) {
     return new Promise(function (ok, ko) { var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.onerror = ko; fr.readAsDataURL(blob); });
@@ -943,11 +1098,7 @@
   function initials(p) { return ((p.first_name || '?').charAt(0) + (p.last_name || '').charAt(0)).toUpperCase(); }
   function avatar(p, cls) {
     var el = h('span', { class: 'av' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, initials(p));
-    if (p.avatar_url && sb && navigator.onLine) {
-      avatarCache[p.avatar_url] = avatarCache[p.avatar_url] || sb.storage.from('avatars').download(p.avatar_url)
-        .then(function (r) { if (r.error) throw r.error; return asDataUrl(r.data); });
-      avatarCache[p.avatar_url].then(function (src) { fill(el, h('img', { src: src, alt: '' })); }, function () {});
-    }
+    if (p.avatar_url && sb && navigator.onLine) privImg('avatars', p.avatar_url).then(function (src) { fill(el, h('img', { src: src, alt: '' })); }, function () {});
     return el;
   }
   function profile(id) { return st.profiles.find(function (p) { return p.id === id; }); }
@@ -955,13 +1106,17 @@
     var all = [p.primary_discipline].concat(p.secondary_disciplines || []).filter(Boolean);
     return all.filter(function (d, i) { return all.indexOf(d) === i; }).map(function (d) { return DISC[d]; }).join(' · ');
   }
-  // Recadre au centre en carré 400 px, JPEG (photos d'iPhone comprises).
-  function shrink(file) {
+  // Recadre au centre au format W x H (au plus), JPEG (photos d'iPhone comprises).
+  // Profil : carré 512 px (net sur écran Retina) ; course : bandeau 16/9 de 1280 px.
+  function shrink(file, W, H) {
+    W = W || 512; H = H || W;
     return createImageBitmap(file).then(function (bmp) {
-      var s = Math.min(bmp.width, bmp.height), size = Math.min(400, s), cv = document.createElement('canvas');
-      cv.width = cv.height = size;
-      cv.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, size, size);
-      return new Promise(function (ok, ko) { cv.toBlob(function (b) { if (b) ok(b); else ko(new Error('photo')); }, 'image/jpeg', 0.85); });
+      var r = W / H, sw = Math.min(bmp.width, bmp.height * r), sh = sw / r;
+      var k = Math.min(1, W / sw), cv = document.createElement('canvas');
+      cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
+      var g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+      g.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, cv.width, cv.height);
+      return new Promise(function (ok, ko) { cv.toBlob(function (b) { if (b) ok(b); else ko(new Error('photo')); }, 'image/jpeg', W > 600 ? 0.8 : 0.86); });
     });
   }
 
@@ -974,6 +1129,48 @@
     $('#teamModal').classList.add('on');
   }
   $('#teamBtn').addEventListener('click', openTeam);
+
+  /* -------------------------------------------------------------------
+     STATISTIQUES D'ÉQUIPE (calculées sur ce qui est déjà chargé : pôle
+     affiché, année du mois affiché dans la grille). Rien de plus en base.
+     ----------------------------------------------------------------- */
+  function openStats() {
+    var Y = st.month.getFullYear(), t = iso(today());
+    var list = visible().filter(function (c) { return parse(c.date_debut).getFullYear() === Y; });
+    var parts = list.reduce(function (n, c) { return n + going(c).length; }, 0);
+    var count = {}; list.forEach(function (c) { going(c).forEach(function (r) { count[r.membre_id] = (count[r.membre_id] || 0) + 1; }); });
+    var top = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; }).slice(0, 8);
+    var months = MONTHS.map(function (_, i) { return list.filter(function (c) { return parse(c.date_debut).getMonth() === i; }).length; });
+    var maxM = Math.max.apply(null, months.concat([1]));
+    var up = upcoming(), active = st.profiles.filter(function (p) { return p.account_status === 'active'; }).length || 1;
+    var rate = up.length ? Math.round(100 * up.reduce(function (n, c) { return n + c.reponses.length; }, 0) / (up.length * active)) : null;
+    var needs = up.filter(function (c) { return (c.engagement_equipe && c.min_coureurs && going(c).length < c.min_coureurs) || (c.staff_requis && !staffers(c).length) || seekers(c).length; }).slice(0, 6);
+    var tile = function (v, l) { return h('div', null, h('b', null, v), h('span', null, l)); };
+    fill($('#statsBody'),
+      h('div', { class: 'stats sgrid' },
+        tile(list.length, 'Courses en ' + Y),
+        tile(list.filter(function (c) { return (c.date_fin || c.date_debut) < t; }).length, 'Déjà courues'),
+        tile(parts, 'Participations'),
+        tile(list.length ? String(Math.round(10 * parts / list.length) / 10).replace('.', ',') : '–', 'Partants par course'),
+        tile(rate === null ? '–' : Math.min(100, rate) + ' %', 'Réponses aux courses à venir'),
+        tile(Object.keys(count).length, 'Membres engagés')),
+      h('div', { class: 'sec-t admin-sec' }, 'Courses par mois'),
+      h('div', { class: 'bars', role: 'img', 'aria-label': 'Courses par mois en ' + Y + ' : ' + months.map(function (n, i) { return MONTHS[i] + ' ' + n; }).join(', ') },
+        months.map(function (n, i) {
+          return h('div', { class: 'bar-m' + (Y === today().getFullYear() && i === today().getMonth() ? ' now' : ''), style: '--v:' + (n / maxM) },
+            h('i', null, n || ''), h('span', null, MONTHS[i].charAt(0)));
+        })),
+      h('div', { class: 'sec-t admin-sec' }, 'Les plus présents en ' + Y),
+      top.length ? h('div', { class: 'list' }, top.map(function (id) {
+        var p = profile(id) || { first_name: '?' };
+        return h('button', { type: 'button', class: 'trow rank', 'data-profile': id, style: '--v:' + (count[id] / count[top[0]]) },
+          avatar(p), h('span', null, h('b', null, fullName(p)), h('i', { class: 'meter' })), h('b', { class: 'num' }, plural(count[id], 'course')));
+      })) : h('div', { class: 'meta' }, 'Pas encore de participation cette année.'),
+      needs.length ? [h('div', { class: 'sec-t admin-sec' }, 'Où la team a besoin de monde'), h('div', { class: 'list' }, needs.map(item))] : null);
+    $('#statsYear').textContent = (st.disc === 'all' ? 'Les deux pôles' : st.disc === 'velo' ? 'Pôle Vélo' : 'Pôle Trail') + ' · ' + Y;
+    $('#statsModal').classList.add('on');
+  }
+  $('#statsBtn').addEventListener('click', openStats);
 
   function openProfile(id) {
     var p = profile(id); if (!p) return;
@@ -1005,6 +1202,7 @@
       h('div', { class: 'sec-t admin-sec' }, 'Historique'),
       past.length ? h('div', { class: 'list' }, past.map(row)) : h('div', { class: 'meta' }, 'Pas encore de course passée dans le calendrier.'));
     fill($('#profileFoot'),
+      id === st.moi ? h('button', { type: 'button', class: 'btn', onclick: function () { openNotifs(true); } }, 'Mes notifications') : null,
       id === st.moi || st.admin ? h('button', { type: 'button', class: 'btn', onclick: function () { editProfile(p); } }, id === st.moi ? 'Modifier mon profil' : 'Modifier ce profil') : null,
       h('button', { type: 'button', class: 'btn primary', 'data-close': true }, 'Fermer'));
     $('#profileModal').classList.add('on');
@@ -1133,17 +1331,29 @@
   }
   window.addEventListener('hashchange', applyHash);
 
-  $('#prev').addEventListener('click', function () { st.month = new Date(st.month.getFullYear(), st.month.getMonth() - 1, 1); renderGrid(); });
-  $('#next').addEventListener('click', function () { st.month = new Date(st.month.getFullYear(), st.month.getMonth() + 1, 1); renderGrid(); });
-  $('#todayBtn').addEventListener('click', function () { st.month = new Date(today().getFullYear(), today().getMonth(), 1); renderGrid(); });
+  $('#prev').addEventListener('click', function () { goMonth(-1); });
+  $('#next').addEventListener('click', function () { goMonth(1); });
+  $('#todayBtn').addEventListener('click', function () {
+    var n = (today().getFullYear() - st.month.getFullYear()) * 12 + today().getMonth() - st.month.getMonth();
+    st.day = iso(today()); goMonth(n);
+  });
+  // Glisser le doigt sur la grille : mois suivant / précédent (comme le Calendrier de l'iPhone).
+  var touch0 = null;
+  $('#grid').addEventListener('touchstart', function (e) { var p = e.touches[0]; touch0 = { x: p.clientX, y: p.clientY }; }, { passive: true });
+  $('#grid').addEventListener('touchend', function (e) {
+    if (!touch0) return; var p = e.changedTouches[0], dx = p.clientX - touch0.x, dy = p.clientY - touch0.y; touch0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) goMonth(dx < 0 ? 1 : -1);
+  }, { passive: true });
   $('#addBtn').addEventListener('click', function () { openForm(null); });
   $('#trashBtn').addEventListener('click', openTrash);
+  $('#listSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { st.past = b.dataset.past === '1'; renderList(); } });
 
   // Un seul écouteur pour tous les boutons créés dynamiquement.
   document.addEventListener('click', function (e) {
     var t = e.target;
     var who = t.closest('[data-profile]'); if (who && who.dataset.profile) { openProfile(who.dataset.profile); return; }
     var opener = t.closest('[data-id]'); if (opener) { closeModals(); openCourse(opener.dataset.id); return; }
+    var day = t.closest('[data-day]'); if (day) { st.day = st.day === day.dataset.day ? null : day.dataset.day; renderGrid(); return; }
     if (t.closest('[data-x]') || t.id === 'scrim') { closeCourse(); return; }
     if (t.closest('[data-close]') || t.classList.contains('modal')) { document.querySelectorAll('.modal').forEach(function (m) { m.classList.remove('on'); }); return; }
     var c = st.open && course(st.open); if (!c) return;
@@ -1164,6 +1374,7 @@
     }
     if (t.closest('[data-edit]')) { openForm(c); return; }
     if (t.closest('[data-share]')) { copy(link(c), 'Lien copié'); return; }
+    var cdel = t.closest('[data-cdel]'); if (cdel) { deleteComment(cdel); return; }
     var del = t.closest('[data-del]');
     if (del) {
       if (!del.dataset.confirm) { del.dataset.confirm = '1'; del.textContent = 'Confirmer : envoyer à la corbeille ?'; return; }
@@ -1178,7 +1389,9 @@
 
   // Rafraîchissement : toutes les 60 s quand la page est visible et qu'aucune
   // fenêtre n'est ouverte, et à chaque retour sur l'onglet ou l'appli.
-  setInterval(function () { if (document.visibilityState === 'visible' && !document.querySelector('.modal.on') && !st.covoitDraft) load(); }, 60000);
+  // Pas de rechargement pendant une saisie (fenêtre ouverte, covoiturage, message en cours d'écriture).
+  function quiet() { var a = document.activeElement; return !document.querySelector('.modal.on') && !st.covoitDraft && !(a && a.id === 'cmtText' && a.value); }
+  setInterval(function () { if (document.visibilityState === 'visible' && quiet()) load(); }, 60000);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') load(); });
 
   /* -------------------------------------------------------------------
