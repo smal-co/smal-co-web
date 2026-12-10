@@ -750,3 +750,18 @@ body.offline #sortieBtn,body.offline [data-bilan]{display:none}
 
 /* Emojis style Apple (images du site, voir emojify dans calendrier.js) */
 img.emo{display:inline-block;width:1.2em;height:1.2em;margin:0 .05em;vertical-align:-.22em;object-fit:contain;pointer-events:none}
+
+/* =====================================================================
+   16. Fonds d'en-tête Trail et Tout (photo à droite, texte lisible à gauche)
+       et aperçu de la fin du mois précédent sur grand écran
+   ===================================================================== */
+/* Trail et Tout : même recette que Vélo (photo pleine largeur, halo de couleur du pôle, fondu doux) */
+body[data-view=trail] .hero::before{background-image:url(../img/calendrier/fond-trail-paysage.webp);opacity:.26;background-position:center 40%}
+body[data-view=all] .hero::before{background-image:url(../img/calendrier/fond-tout.webp);opacity:.24}
+/* Aperçu de la fin du mois précédent : colonne à l'intérieur du bloc de la grille (rien ne déborde) */
+.mghost{display:none}
+@media(min-width:1100px){
+  .gridbox{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px}
+  .mghost{display:grid;gap:1px;opacity:.5;pointer-events:none;-webkit-mask-image:linear-gradient(to left,#000 35%,transparent);mask-image:linear-gradient(to left,#000 35%,transparent)}
+  .mghost>.day{border-radius:10px 0 0 10px;background:rgba(255,255,255,.03);min-height:0;overflow:hidden}
+}
