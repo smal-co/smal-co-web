@@ -121,6 +121,7 @@
   <p>Le calendrier commun de la team. Ajoute une course, dis si tu y vas, propose ou cherche une place en voiture.</p>
   <div class="actions">
     <button type="button" class="btn primary" id="addBtn">+ Ajouter une course</button>
+    <button type="button" class="btn" id="sortieBtn">⚡ Sortie express</button>
     <button type="button" class="btn" id="weekBtn">Message du lundi</button>
     <button type="button" class="btn" id="statsBtn">Statistiques</button>
     <button type="button" class="btn ghost" id="trashBtn">Corbeille</button>
@@ -169,16 +170,19 @@
       <div class="full" id="fDiscBox"><div class="sec-t">Pôle</div><div class="seg" id="fDisc"><button type="button" data-v="velo">Vélo</button><button type="button" data-v="trail">Trail</button></div></div>
       <label class="full">Nom de la course *<input id="fName" maxlength="80" placeholder="Ex. Grand Prix de Plouzané"></label>
       <label>Date *<input type="date" id="fDate"></label>
-      <label>Lieu<input id="fPlace" maxlength="80" placeholder="Ville (29)"></label>
-      <label class="full">Lien d'inscription<input id="fUrl" maxlength="300" inputmode="url" placeholder="https://…"></label>
+      <label><span data-only="course">Lieu</span><span data-only="sortie">Point de rendez-vous</span><input id="fPlace" maxlength="80" placeholder="Ville (29)"></label>
+      <!-- Sortie express : heure et allure, rien d'autre -->
+      <label data-only="sortie">Heure du rendez-vous *<input type="time" id="fTimeX"></label>
+      <label data-only="sortie">Allure / distance<input id="fPace" maxlength="80" placeholder="28-30 km/h · 80 km"></label>
+      <label class="full" data-only="course">Lien d'inscription<input id="fUrl" maxlength="300" inputmode="url" placeholder="https://…"></label>
       <!-- Photo de la course (bandeau de la fiche, aperçu dans les listes) -->
-      <div class="full fphoto">
+      <div class="full fphoto" data-only="course">
         <span class="ph banner in" id="fPhotoPrev" hidden></span>
         <div class="links"><label class="btn" for="fPhoto" id="fPhotoLbl">Ajouter une photo</label><input type="file" accept="image/*" id="fPhoto" class="trap"><button type="button" class="btn ghost" id="fPhotoDel" hidden>Retirer</button></div>
         <small class="hint">Facultatif. Une belle photo du parcours ou de l'arrivée, recadrée automatiquement en bandeau.</small>
       </div>
       <!-- Le reste est facultatif : replié par défaut pour garder un formulaire court -->
-      <details class="full more" id="fMore">
+      <details class="full more" id="fMore" data-only="course">
         <summary>Plus de détails <span>facultatif</span></summary>
         <div class="form">
           <label>Heure de départ<input type="time" id="fTime"></label>
@@ -248,6 +252,16 @@
     <div class="sec-t admin-sec" id="prefsTitle">Ce que je reçois</div>
     <div class="checks" id="notifPrefs"></div>
     <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
+  </div>
+</div>
+
+<!-- Carte bilan (image pour WhatsApp / Instagram) -->
+<div class="modal" id="cardModal" role="dialog" aria-modal="true" aria-labelledby="cardTitle">
+  <div class="card">
+    <div class="eyebrow">Prête à partager</div>
+    <h2 class="disp" id="cardTitle">Carte bilan</h2>
+    <img id="cardImg" class="bilan-img" alt="Carte bilan de la course" width="1080" height="1350">
+    <div class="foot"><button type="button" class="btn" data-close>Fermer</button><a class="btn" id="cardDl" href="#" download>Télécharger</a><button type="button" class="btn primary" id="cardShare" hidden>Partager</button></div>
   </div>
 </div>
 

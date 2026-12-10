@@ -17,6 +17,7 @@ Scripts à coller dans **Supabase → SQL Editor**, dans cet ordre. Toujours sur
 | 11 | `migrations/007_acte2.sql` : photos des courses, discussion par course, notifications commentaires / covoiturage | oui | oui |
 | 12 | `tests/007_acte2_tests.sql` : 11 tests (`ok = true` partout) | oui | **non** |
 | 13 | `migrations/008_profils_sport.sql` : disciplines et spécialités par sport (Vélo / Trail) | oui | oui |
+| 14 | `migrations/009_sorties_express.sql` : sorties express (entraînements), mêmes règles que les courses | oui | oui |
 
 Règles :
 - Une migration ne se lance qu'**une fois** par projet. Une nouvelle évolution = un nouveau fichier `003_…`.
