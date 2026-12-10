@@ -108,7 +108,7 @@
       cloture_inscriptions: e.registration_deadline, lien_inscription: e.registration_url,
       engagement_equipe: e.team_entry, min_coureurs: e.min_riders || 0, staff_requis: e.staff_needed, roles_staff: e.staff_roles,
       infos: e.description, distance_km: e.distance_km, denivele_m: e.elevation_gain_m, organisateur: e.organizer, site_web: e.website_url,
-      created_by: e.created_by, cree_par: name[e.created_by] || e.legacy_creator,
+      kind: e.kind || 'course', created_by: e.created_by, cree_par: name[e.created_by] || e.legacy_creator,
       modifie_par: name[e.updated_by], modifie_le: e.updated_at, reponses: reps, image: e.image_url
     };
   }
@@ -123,6 +123,8 @@
       organizer: c.organisateur || null, website_url: c.site_web || null
     };
   }
+  // Sortie express : colonne « kind » envoyée seulement pour elles (les courses marchent même sans la migration 009).
+  function toRowK(c) { var r = toRow(c); if (c.kind === 'sortie') r.kind = 'sortie'; return r; }
   var ACTIONS = {
     list: function () {
       return Promise.all([
@@ -154,7 +156,7 @@
       });
     },
     saveCourse: function (p) {
-      var c = p.course, row = toRow(c);
+      var c = p.course, row = toRowK(c);
       var saved = function (e) { return { course: { id: e.id, date_debut: e.event_date, pole: e.pole } }; };
       if (!c.id) {
         // Garde-fou doublon : même nom (sans accents ni espaces) à la même date.
@@ -451,8 +453,8 @@
       var far = out ? Math.min(1, ((before ? offset - i : d.getDate()) - 1) / 6) : 0;
       var chips = list.filter(function (c) { return k >= c.date_debut && k <= (c.date_fin || c.date_debut); }).map(function (c) {
         var g = going(c).length;
-        return h('button', { type: 'button', class: 'chip' + (iGo(c) ? ' mine' : ''), style: '--c:' + COLOR[c.pole], 'data-id': c.id, title: c.nom + (c.lieu ? ' — ' + c.lieu : '') },
-          c.nom, h('span', { class: 'who' }, g ? g + '✓' : ''));
+        return h('button', { type: 'button', class: 'chip' + (iGo(c) ? ' mine' : '') + (c.kind === 'sortie' ? ' sortie' : ''), style: '--c:' + COLOR[c.pole], 'data-id': c.id, title: c.nom + (c.lieu ? ' — ' + c.lieu : '') },
+          (c.kind === 'sortie' ? '⚡ ' : '') + c.nom, h('span', { class: 'who' }, g ? g + '✓' : ''));
       });
       var dls = list.filter(function (c) { return c.cloture_inscriptions === k; }).map(function (c) {
         return h('button', { type: 'button', class: 'dl', 'data-id': c.id, title: 'Clôture des inscriptions : ' + c.nom }, '⏳ ' + c.nom);
@@ -486,6 +488,7 @@
     var dl = c.cloture_inscriptions ? daysTo(c.cloture_inscriptions) : null;
     if (dl !== null && dl >= 0 && dl <= 14) tags.push(h('span', { class: 'tag need' }, 'Inscr. J-' + dl));
     if (st.nComments[c.id]) tags.push(h('span', { class: 'tag' }, '💬 ' + st.nComments[c.id]));
+    if (c.kind === 'sortie') tags.unshift(h('span', { class: 'tag sx' }, '⚡ Sortie express'));
     return tags;
   }
   // Une course dans une liste : date, nom, infos, badges et photo (si elle existe).
@@ -538,20 +541,24 @@
     if (!(c.id in st.comments)) { st.comments[c.id] = null; loadComments(c.id); } // null = en cours de chargement
     // Message en cours d'écriture : conservé quand la fiche se redessine (réponse, temps réel).
     var ta = $('#cmtText'), draft = ta && dr.dataset.cid === c.id ? ta.value : '', typing = ta && document.activeElement === ta;
-    var pick = st.picked; st.picked = null;
+    var pick = st.picked; st.picked = null; var sx = c.kind === 'sortie';
 
     dr.style.setProperty('--c', COLOR[c.pole]); dr.dataset.cid = c.id;
     fill(dr,
       h('div', { class: 'dhead' + (c.image ? ' has-img' : '') },
         c.image ? photo('course-photos', c.image, 'banner') : null,
         h('button', { type: 'button', class: 'close', 'data-x': true, 'aria-label': 'Fermer' }, '✕'),
-        h('div', { class: 'eyebrow' }, (c.pole === 'velo' ? 'Vélo' : 'Trail') + ' · ' + (days > 0 ? 'J-' + days : days === 0 ? 'Aujourd\'hui' : 'Passée')),
+        h('div', { class: 'eyebrow' }, (sx ? 'Sortie express ' : '') + (c.pole === 'velo' ? 'Vélo' : 'Trail') + ' · ' + (days > 0 ? 'J-' + days : days === 0 ? 'Aujourd\'hui' : 'Passée')),
         h('h2', { class: 'disp' }, c.nom),
         h('div', { class: 'meta' }, fmt(c.date_debut, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
           + (c.date_fin && c.date_fin !== c.date_debut ? ' → ' + fmt(c.date_fin, { day: 'numeric', month: 'long' }) : '')
-          + (c.heure_depart ? ' · départ ' + c.heure_depart.replace(':', 'h') : ''))),
+          + (c.heure_depart ? (sx ? ' · RDV ' : ' · départ ') + c.heure_depart.replace(':', 'h') : ''))),
       h('div', { class: 'dbody' },
-        h('div', { class: 'facts' },
+        sx ? h('div', { class: 'facts' },
+          h('div', { class: 'full' }, h('span', null, 'Rendez-vous'), h('b', null, c.lieu || '—')),
+          h('div', null, h('span', null, 'Allure / distance'), h('b', null, c.categorie || '—')),
+          h('div', null, h('span', null, 'Présents'), h('b', null, String(going(c).length))))
+        : h('div', { class: 'facts' },
           h('div', null, h('span', null, 'Lieu'), h('b', null, c.lieu || '—')),
           h('div', null, h('span', null, 'Catégorie'), h('b', null, c.categorie || '—')),
           h('div', null, h('span', null, 'Inscriptions'), h('b', null, c.cloture_inscriptions ? 'Clôture ' + fmt(c.cloture_inscriptions) : '—')),
@@ -560,13 +567,16 @@
             [c.distance_km && String(c.distance_km).replace('.', ',') + ' km', c.denivele_m != null && c.denivele_m + ' m D+', c.organisateur && 'Organisé par ' + c.organisateur].filter(Boolean).join(' · '))) : null,
           h('div', { class: 'full' }, h('span', null, 'Besoins'), h('b', null, [c.engagement_equipe ? 'Engagement en équipe' : 'Individuel', c.staff_requis ? 'Staff : ' + (c.roles_staff || 'oui') : 'Pas de staff requis'].join(' · ')))),
 
-        // Ma réponse
-        h('div', null, h('div', { class: 'sec-t' }, 'Ma réponse'),
+        // Ma réponse (sortie : un seul bouton « J'en suis »)
+        sx ? h('div', { class: 'jen' },
+          h('button', { type: 'button', class: 'btn jen-btn' + (pick ? ' pop' : ''), 'data-st': iGo(c) ? 'pas-dispo' : 'partant', 'aria-pressed': String(iGo(c)) }, iGo(c) ? '✓ J\'en suis' : 'J\'en suis'),
+          h('span', { class: 'meta' }, plural(going(c).length, 'présent')))
+        : h('div', null, h('div', { class: 'sec-t' }, 'Ma réponse'),
           h('div', { class: 'rsvp', role: 'group', 'aria-label': 'Ma réponse' }, STATUTS.map(function (s) {
             return h('button', { type: 'button', class: 'st-' + s[0] + (pick === s[0] ? ' pop' : ''), 'data-st': s[0], 'aria-pressed': String(m.statut === s[0]) },
               h('span', { class: 'dot', 'aria-hidden': 'true' }, ICON[s[0]]), h('span', { class: 'lbl' }, s[1]));
           }))),
-        h('div', { class: 'box' },
+        sx ? null : h('div', { class: 'box' },
           h('div', null, h('b', { style: 'font-size:14px' }, 'Dispo en staff'), h('div', { class: 'meta' }, 'Voiture, ravito, assistance…')),
           h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(!!m.dispo_staff), 'data-staff': true, 'aria-label': 'Dispo en staff' })),
 
@@ -584,7 +594,10 @@
         ) : null,
 
         // Qui va
-        h('div', { class: 'people' },
+        sx ? h('div', { class: 'people' },
+          h('h5', null, 'Présents (' + going(c).length + ')'), ppl(going(c)),
+          h('h5', null, 'Places en voiture (' + seats(c) + ')'), ppl(c.reponses.filter(function (r) { return r.covoit === 'propose'; }), function (r) { return ' · ' + r.covoit_places + ' pl.' + (r.covoit_ville ? ' depuis ' + r.covoit_ville : ''); }))
+        : h('div', { class: 'people' },
           h('h5', null, 'Inscrits (' + by('inscrit').length + ')'), ppl(by('inscrit')),
           h('h5', null, 'Partants (' + by('partant').length + ')'), ppl(by('partant')),
           h('h5', null, 'Peut-être (' + by('peut-etre').length + ')'), ppl(by('peut-etre')),
@@ -593,6 +606,10 @@
           h('h5', null, 'Cherchent une place (' + seekers(c).length + ')'), ppl(seekers(c), function (r) { return r.covoit_ville ? ' · ' + r.covoit_ville : ''; })),
 
         c.infos ? h('div', null, h('div', { class: 'sec-t' }, 'Infos'), h('div', { class: 'notes' }, c.infos)) : null,
+        // Pont WhatsApp : message prêt à envoyer, carte bilan (course passée ou avec photo)
+        h('div', { class: 'links share' },
+          h('button', { type: 'button', class: 'btn wa', 'data-wa': true }, 'Partager sur WhatsApp'),
+          !sx && (days < 0 || c.image) ? h('button', { type: 'button', class: 'btn', 'data-bilan': true }, 'Générer la carte bilan') : null),
         discussion(c),
         h('div', { class: 'links' },
           url ? h('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'S\'inscrire ↗') : null,
@@ -601,7 +618,7 @@
           canEdit(c) ? h('button', { type: 'button', class: 'btn', 'data-edit': true }, 'Modifier') : null,
           h('button', { type: 'button', class: 'btn', 'data-share': true }, 'Copier le lien')),
         h('div', { class: 'meta' }, 'Ajoutée par ' + (c.cree_par || '?') + (c.modifie_par && c.modifie_par !== c.cree_par ? ' · modifiée par ' + c.modifie_par : '')),
-        canEdit(c) ? h('button', { type: 'button', class: 'danger', 'data-del': true }, 'Supprimer la course') : null));
+        canEdit(c) ? h('button', { type: 'button', class: 'danger', 'data-del': true }, sx ? 'Supprimer la sortie' : 'Supprimer la course') : null));
     dr.classList.add('on'); $('#scrim').classList.add('on'); dr.setAttribute('aria-hidden', 'false');
     var nt = $('#cmtText'); if (nt && draft) { nt.value = draft; grow(nt); } if (nt && typing) nt.focus({ preventScroll: true });
   }
@@ -702,10 +719,14 @@
     document.querySelectorAll('#fDisc button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === v)); });
     $('#fCat').placeholder = v === 'velo' ? 'Open 2-3 · 95 km' : 'Trail 32 km · 1 200 D+';
   }
-  function openForm(c) {
+  function openForm(c, kind) {
     st.edit = c ? c.id : null;
-    $('#formTitle').textContent = c ? 'Modifier la course' : 'Ajouter une course';
-    $('#formEyebrow').textContent = c ? 'Édition' : 'Nouvelle course';
+    st.formKind = c ? c.kind : (kind || 'course'); var sx = st.formKind === 'sortie';
+    $('#raceForm').classList.toggle('sortie', sx);
+    $('#formTitle').textContent = sx ? (c ? 'Modifier la sortie' : 'Lancer une sortie') : c ? 'Modifier la course' : 'Ajouter une course';
+    $('#formEyebrow').textContent = c ? 'Édition' : sx ? 'Sortie express · 10 secondes' : 'Nouvelle course';
+    $('#fName').placeholder = sx ? 'Ex. Boucle des Abers' : 'Ex. Grand Prix de Plouzané';
+    $('#fPace').value = c && sx ? c.categorie || '' : ''; $('#fTimeX').value = c && sx ? c.heure_depart || '' : '';
     setFormDisc(c ? c.pole : (st.disc === 'all' ? (session.pole || 'velo') : st.disc));
     var v = function (id, val) { $(id).value = val || ''; };
     v('#fName', c && c.nom); v('#fDate', c && c.date_debut); v('#fEnd', c && c.date_fin); v('#fPlace', c && c.lieu);
@@ -725,7 +746,7 @@
     var g = function (id) { return $(id).value.trim(); };
     return {
       id: st.edit || undefined, pole: fDisc, nom: g('#fName'), date_debut: g('#fDate'), date_fin: g('#fEnd'), lieu: g('#fPlace'),
-      heure_depart: g('#fTime'), categorie: g('#fCat'), cloture_inscriptions: g('#fDeadline'), lien_inscription: g('#fUrl'),
+      kind: st.formKind, heure_depart: st.formKind === 'sortie' ? g('#fTimeX') : g('#fTime'), categorie: st.formKind === 'sortie' ? g('#fPace') : g('#fCat'), cloture_inscriptions: g('#fDeadline'), lien_inscription: g('#fUrl'),
       engagement_equipe: $('#fTeam').checked, min_coureurs: Number(g('#fTeamMin')) || 0,
       staff_requis: $('#fStaff').checked, roles_staff: g('#fStaffRoles'), infos: g('#fNotes'),
       distance_km: g('#fKm') === '' ? null : Number(g('#fKm')), denivele_m: g('#fDplus') === '' ? null : Number(g('#fDplus')),
@@ -736,6 +757,7 @@
     var c = readForm();
     // Contrôles rapides côté téléphone (l'API revérifie tout de son côté).
     if (!c.nom || !c.date_debut) { $('#fErr').textContent = 'Le nom et la date sont obligatoires.'; return; }
+    if (c.kind === 'sortie' && !c.heure_depart) { $('#fErr').textContent = 'Indique l\'heure du rendez-vous.'; return; }
     if (c.date_fin && c.date_fin < c.date_debut) { $('#fErr').textContent = 'La date de fin est avant la date de début.'; return; }
     if (c.lien_inscription && !safeUrl(c.lien_inscription)) { $('#fErr').textContent = 'Le lien doit commencer par https://'; return; }
     if (c.site_web && !safeUrl(c.site_web)) { $('#fErr').textContent = 'Le site officiel doit commencer par https://'; return; }
@@ -1192,7 +1214,7 @@
      ----------------------------------------------------------------- */
   function openStats() {
     var Y = st.month.getFullYear(), t = iso(today());
-    var list = visible().filter(function (c) { return parse(c.date_debut).getFullYear() === Y; });
+    var list = visible().filter(function (c) { return c.kind !== 'sortie' && parse(c.date_debut).getFullYear() === Y; });
     var parts = list.reduce(function (n, c) { return n + going(c).length; }, 0);
     var count = {}; list.forEach(function (c) { going(c).forEach(function (r) { count[r.membre_id] = (count[r.membre_id] || 0) + 1; }); });
     var top = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; }).slice(0, 8);
@@ -1355,6 +1377,120 @@
      MESSAGE DU LUNDI (14 prochains jours)
      ----------------------------------------------------------------- */
   function link(c) { return location.origin + location.pathname + '#course=' + c.id; }
+
+  /* -------------------------------------------------------------------
+     EMOJIS STYLE APPLE sur Windows / Linux / Android : les emojis connus
+     sont remplacés à l'affichage par l'image Apple hébergée sur le site
+     (img/emoji/, aucune requête externe). Le texte d'origine reste
+     intact (copie, WhatsApp) ; si l'image ne charge pas, l'emoji texte revient.
+     ----------------------------------------------------------------- */
+  var EMO = { '🚴‍♂️': '1f6b4-200d-2642-fe0f', '🏃‍♂️': '1f3c3-200d-2642-fe0f', '🚴': '1f6b4', '🏃': '1f3c3', '⚡': '26a1', '✅': '2705', '⚠️': '26a0-fe0f',
+    '🏁': '1f3c1', '🏷️': '1f3f7-fe0f', '👇': '1f447', '👉': '1f449', '💬': '1f4ac', '📅': '1f4c5', '📍': '1f4cd', '🔔': '1f514', '🗓️': '1f5d3-fe0f', '🙋': '1f64b', '🚗': '1f697' };
+  var EMO_RE = new RegExp(Object.keys(EMO).sort(function (a, b) { return b.length - a.length; }).join('|'), 'g');
+  var SKIP = { TEXTAREA: 1, INPUT: 1, OPTION: 1, SCRIPT: 1, STYLE: 1, TITLE: 1 };
+  function emojify(root) {
+    var tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [], n;
+    while ((n = tw.nextNode())) { EMO_RE.lastIndex = 0; if (EMO_RE.test(n.data) && !SKIP[n.parentNode.nodeName]) list.push(n); }
+    list.forEach(function (t) {
+      var frag = document.createDocumentFragment(), s = t.data, last = 0;
+      s.replace(EMO_RE, function (m, at) {
+        if (at > last) frag.appendChild(document.createTextNode(s.slice(last, at)));
+        var img = document.createElement('img');
+        img.className = 'emo'; img.alt = m; img.draggable = false; img.decoding = 'async'; img.src = '/img/emoji/' + EMO[m] + '.png';
+        img.onerror = function () { img.replaceWith(document.createTextNode(m)); };
+        frag.appendChild(img); last = at + m.length; return m;
+      });
+      if (last < s.length) frag.appendChild(document.createTextNode(s.slice(last)));
+      t.replaceWith(frag);
+    });
+  }
+  // Les appareils Apple affichent déjà ces emojis nativement : rien à charger.
+  if (!/Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent) && 'MutationObserver' in window) {
+    emojify(document.body);
+    new MutationObserver(function (ms) {
+      ms.forEach(function (m) { m.addedNodes.forEach(function (x) { if (x.nodeType === 1) emojify(x); else if (x.nodeType === 3 && x.parentNode) emojify(x.parentNode); }); });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  /* -------------------------------------------------------------------
+     PONT WHATSAPP : message prêt à envoyer et carte bilan en image.
+     Tout est fabriqué sur le téléphone (aucun serveur, aucune requête).
+     ----------------------------------------------------------------- */
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function waText(c) {
+    var sx = c.kind === 'sortie', g = going(c).map(function (r) { return r.prenom; });
+    return [(sx ? '⚡' : '') + (c.pole === 'velo' ? '🚴‍♂️' : '🏃‍♂️') + ' *' + (sx ? 'Sortie · ' : '') + c.nom + '*',
+      '📅 ' + cap(fmt(c.date_debut, { weekday: 'long', day: 'numeric', month: 'long' })) + (c.heure_depart ? (sx ? ' · RDV ' : ' · départ ') + c.heure_depart.replace(':', 'h') : ''),
+      c.lieu ? '📍 ' + c.lieu : null,
+      c.categorie ? (sx ? '⚡ ' : '🏷️ ') + c.categorie : null,
+      '✅ ' + (sx ? 'Présents' : 'Partants') + ' (' + g.length + ') : ' + (g.length ? g.join(', ') : 'personne pour l’instant'),
+      seats(c) ? '🚗 ' + plural(seats(c), 'place') + ' en covoiturage' : null,
+      '', (sx ? 'Tu en es ? 👉 ' : 'Réponds dans le calendrier 👉 ') + link(c),
+      '', '_Si tu veux connaître toutes les prochaines courses et sorties, rends-toi sur le calendrier de la Team SMAL & CO : https://smal-co-web.pages.dev/calendrier_'].filter(function (x) { return x !== null; }).join('\n');
+  }
+  // Téléphone : feuille de partage du système (WhatsApp, groupes…) ; ordinateur : WhatsApp Web.
+  function shareWa(c) {
+    var text = waText(c);
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) { navigator.share({ text: text }).catch(function () {}); return; }
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  }
+  function loadImg(src) { return new Promise(function (ok, ko) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = ko; i.src = src; }); }
+  function wrapTxt(g, text, max) {
+    var lines = [], cur = '';
+    text.split(' ').forEach(function (w) { var t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > max && cur) { lines.push(cur); cur = w; } else cur = t; });
+    if (cur) lines.push(cur); return lines;
+  }
+  // Carte bilan 1080 x 1350 (format 4:5, WhatsApp / Instagram) dessinée en Canvas.
+  function bilanCard(c) {
+    var W = 1080, H = 1350, X = 72, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var g = cv.getContext('2d'), acc = c.pole === 'velo' ? '#a66bff' : '#ff5e14', SANS = '-apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    var ph = c.image ? privImg('course-photos', c.image).then(loadImg).catch(function () { return null; }) : Promise.resolve(null);
+    var cp = EMO[c.pole === 'velo' ? '🚴‍♂️' : '🏃‍♂️'];
+    return Promise.all([ph, loadImg('/logos/smal-co-blanc.png').catch(function () { return null; }), loadImg('/img/emoji/' + cp + '.png').catch(function () { return null; })]).then(function (r) {
+      var img = r[0], logo = r[1], em = r[2], y;
+      var bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#17171e'); bg.addColorStop(1, '#060608');
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      var halo = g.createRadialGradient(W * .85, H * .12, 0, W * .85, H * .12, W * .9); halo.addColorStop(0, acc + '55'); halo.addColorStop(1, acc + '00');
+      g.fillStyle = halo; g.fillRect(0, 0, W, H);
+      if (img) {
+        var PH = 760, s = Math.max(W / img.width, PH / img.height), w = img.width * s, hh = img.height * s;
+        g.drawImage(img, (W - w) / 2, (PH - hh) * .3, w, hh);
+        var f = g.createLinearGradient(0, PH * .3, 0, PH); f.addColorStop(0, 'rgba(12,12,16,0)'); f.addColorStop(1, '#0d0d12');
+        g.fillStyle = f; g.fillRect(0, 0, W, PH); y = PH - 190;
+      } else y = 300;
+      if (logo) g.drawImage(logo, X, X, 300, 300 * logo.height / logo.width);
+      g.fillStyle = acc; g.font = '700 30px ' + SANS;
+      if (em) g.drawImage(em, X, y - 36, 44, 44); else g.fillText(c.pole === 'velo' ? '🚴‍♂️' : '🏃‍♂️', X, y);
+      g.fillText(((c.kind === 'sortie' ? 'Sortie' : 'Bilan') + ' · Team ' + (c.pole === 'velo' ? 'Vélo' : 'Trail')).toUpperCase(), X + 60, y);
+      g.fillStyle = '#fff'; g.font = '400 112px Impact, "Arial Black", ' + SANS;
+      wrapTxt(g, c.nom.toUpperCase(), W - 2 * X).slice(0, 3).forEach(function (l) { y += 110; g.fillText(l, X, y); });
+      g.fillStyle = 'rgba(255,255,255,.82)'; g.font = '500 38px ' + SANS;
+      y += 66; g.fillText(wrapTxt(g, cap(fmt(c.date_debut, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + (c.lieu ? ' · ' + c.lieu : ''), W - 2 * X)[0], X, y);
+      var names = going(c).map(function (x) { return x.prenom; });
+      y += 92; g.fillStyle = acc; g.font = '700 30px ' + SANS;
+      g.fillText(names.length ? (names.length + (names.length > 1 ? ' membres au départ' : ' membre au départ')).toUpperCase() : 'LA TEAM SMAL & CO', X, y);
+      g.fillStyle = '#fff'; g.font = '600 46px ' + SANS;
+      var room = Math.max(1, Math.floor((H - 150 - y) / 60));
+      wrapTxt(g, names.join('  ·  ') || 'Toujours ensemble.', W - 2 * X).slice(0, room).forEach(function (l) { y += 60; g.fillText(l, X, y); });
+      g.fillStyle = 'rgba(255,255,255,.45)'; g.font = '600 26px ' + SANS; g.fillText('SMAL & CO · smal-co-web.pages.dev', X, H - 64);
+      g.fillStyle = acc; g.fillRect(0, H - 12, W, 12);
+      return cv.toDataURL('image/jpeg', 0.92);
+    });
+  }
+  function openBilan(c, btn) {
+    btn.disabled = true;
+    bilanCard(c).then(function (src) {
+      var name = 'smal-bilan-' + normalize(c.nom).slice(0, 30) + '.jpg';
+      $('#cardImg').src = src; $('#cardDl').href = src; $('#cardDl').download = name;
+      var bin = atob(src.split(',')[1]), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var file = typeof File === 'function' ? new File([bytes], name, { type: 'image/jpeg' }) : null;
+      var can = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+      $('#cardShare').hidden = !can;
+      $('#cardShare').onclick = function () { navigator.share({ files: [file], text: c.nom + ' — SMAL & CO' }).catch(function () {}); };
+      $('#cardModal').classList.add('on');
+    }).catch(function () { toast('Carte impossible à générer, réessaie.'); }).then(function () { btn.disabled = false; });
+  }
   function weekMessage() {
     var t = iso(today()); var lim = new Date(today()); lim.setDate(lim.getDate() + 14); var L = iso(lim);
     var list = visible();
@@ -1425,6 +1561,7 @@
     if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) goMonth(dx < 0 ? 1 : -1);
   }, { passive: true });
   $('#addBtn').addEventListener('click', function () { openForm(null); });
+  $('#sortieBtn').addEventListener('click', function () { openForm(null, 'sortie'); });
   $('#trashBtn').addEventListener('click', openTrash);
   $('#listSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { st.past = b.dataset.past === '1'; renderList(); } });
 
@@ -1454,6 +1591,8 @@
     }
     if (t.closest('[data-edit]')) { openForm(c); return; }
     if (t.closest('[data-share]')) { copy(link(c), 'Lien copié'); return; }
+    if (t.closest('[data-wa]')) { shareWa(c); return; }
+    var bil = t.closest('[data-bilan]'); if (bil) { openBilan(c, bil); return; }
     var cdel = t.closest('[data-cdel]'); if (cdel) { deleteComment(cdel); return; }
     var del = t.closest('[data-del]');
     if (del) {

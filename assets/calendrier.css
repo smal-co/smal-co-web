@@ -179,9 +179,9 @@ body.offline{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 /* --- 6. En-tête de page --- */
 .hero{padding:clamp(36px,6vw,80px) 0 clamp(26px,4vw,40px);border-bottom:1px solid var(--line);position:relative;overflow:hidden;isolation:isolate}
 /* Photo de fond selon la vue : très fondue (≈14 %), désaturée, qui disparaît dans le noir sur les bords et vers le bas. Vue « Tout » : fond uni. */
-.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:center 40%/cover no-repeat;opacity:0;filter:grayscale(.4) brightness(.85);transition:opacity .5s var(--ease);pointer-events:none;-webkit-mask-image:radial-gradient(ellipse 80% 95% at 65% 25%,#000 30%,transparent 100%);mask-image:radial-gradient(ellipse 80% 95% at 65% 25%,#000 30%,transparent 100%)}
-body[data-view=velo] .hero::before{background-image:url(../img/calendrier/fond-velo.webp);opacity:.14}
-body[data-view=trail] .hero::before{background-image:url(../img/calendrier/fond-trail.webp);opacity:.14}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:center 40%/cover no-repeat;opacity:0;filter:grayscale(.25) brightness(1);transition:opacity .5s var(--ease);pointer-events:none;-webkit-mask-image:radial-gradient(ellipse 80% 95% at 65% 25%,#000 30%,transparent 100%);mask-image:radial-gradient(ellipse 80% 95% at 65% 25%,#000 30%,transparent 100%)}
+body[data-view=velo] .hero::before{background-image:url(../img/calendrier/fond-velo.webp);opacity:.24}
+body[data-view=trail] .hero::before{background-image:url(../img/calendrier/fond-trail-guerledan.webp);opacity:.26;background-position:right 30%}
 .hero::after{content:"";position:absolute;right:-10%;top:-40%;width:60%;height:180%;background:radial-gradient(closest-side,color-mix(in srgb,var(--acc) 22%,transparent),transparent);pointer-events:none}
 .hero h1{font-size:clamp(46px,9vw,112px);margin:14px 0 18px}
 .hero p{color:var(--muted);max-width:560px}
@@ -651,9 +651,9 @@ body.offline .cmt-form,body.offline .cmt-del{display:none}
    ===================================================================== */
 /* Jours des mois précédent / suivant : fond qui glisse vers le noir et contenu
    de plus en plus estompé en s'éloignant du mois affiché (--far : 0 -> 1). */
-.day.out{background:color-mix(in srgb,var(--bg) calc(35% + var(--far,0) * 65%),var(--bg2))}
-.day.out>*,.day.out .n{opacity:calc(.46 - var(--far,0) * .28);transition:opacity .2s}
-.day.out .chip{filter:saturate(.55)}
+.day.out{background:color-mix(in srgb,var(--bg) calc(25% + var(--far,0) * 45%),var(--bg2))}
+.day.out>*,.day.out .n{opacity:calc(.8 - var(--far,0) * .35);transition:opacity .2s}
+.day.out .chip{filter:saturate(.8)}
 .day.out:hover>*,.day.out:hover .n{opacity:.85}
 
 /* Fiche profil : grande photo plein cadre, fondu vers le fond de la carte */
@@ -731,3 +731,22 @@ body.offline .cmt-form,body.offline .cmt-del{display:none}
 .card{overflow-x:hidden;overflow-wrap:anywhere}
 #adminModal .trow,#trashModal .trow{flex-wrap:wrap}
 #adminModal .trow>.links{margin-left:auto}
+
+/* =====================================================================
+   15. Pont WhatsApp et sorties express
+   ===================================================================== */
+#raceForm.sortie [data-only=course],#raceForm:not(.sortie) [data-only=sortie]{display:none}
+.chip.sortie{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 65%,transparent)}
+.tag.sx{border-color:color-mix(in srgb,var(--c) 55%,transparent);color:var(--text)}
+.jen{display:flex;align-items:center;gap:14px}
+.jen-btn{min-width:150px;font-size:16px}
+.jen-btn[aria-pressed=true]{background:linear-gradient(180deg,color-mix(in srgb,var(--ok) 85%,#fff),var(--ok));border-color:var(--ok);color:#0b0b0d}
+.jen-btn.pop{animation:pop .42s var(--ease)}
+.share{margin-top:-6px}
+/* Icône WhatsApp discrète (bulle), en vert sobre */
+.btn.wa::before{content:"";width:18px;height:18px;flex:none;background:#25d366;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 0 0-8.66 15l-1.3 4.76 4.88-1.28A10 10 0 1 0 12 2zm4.9 13.6c-.2.58-1.2 1.1-1.66 1.16-.43.06-.97.09-1.56-.1a14 14 0 0 1-1.42-.52 11 11 0 0 1-4.24-3.74c-.52-.7-.9-1.5-.9-2.38 0-.9.46-1.33.64-1.52.17-.18.37-.22.5-.22h.36c.11 0 .27-.04.42.32l.6 1.46c.05.1.08.22.01.35l-.2.34-.3.34c-.1.1-.2.21-.09.4.12.2.52.86 1.1 1.38.77.68 1.41.9 1.6 1 .2.1.32.08.43-.05l.6-.7c.13-.18.26-.15.43-.09l1.4.66c.2.1.33.15.38.23.05.09.05.5-.15 1.08z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 0 0-8.66 15l-1.3 4.76 4.88-1.28A10 10 0 1 0 12 2zm4.9 13.6c-.2.58-1.2 1.1-1.66 1.16-.43.06-.97.09-1.56-.1a14 14 0 0 1-1.42-.52 11 11 0 0 1-4.24-3.74c-.52-.7-.9-1.5-.9-2.38 0-.9.46-1.33.64-1.52.17-.18.37-.22.5-.22h.36c.11 0 .27-.04.42.32l.6 1.46c.05.1.08.22.01.35l-.2.34-.3.34c-.1.1-.2.21-.09.4.12.2.52.86 1.1 1.38.77.68 1.41.9 1.6 1 .2.1.32.08.43-.05l.6-.7c.13-.18.26-.15.43-.09l1.4.66c.2.1.33.15.38.23.05.09.05.5-.15 1.08z'/%3E%3C/svg%3E") center/contain no-repeat}
+.bilan-img{display:block;width:100%;max-width:420px;height:auto;margin:4px auto 0;border-radius:var(--r-lg);box-shadow:0 20px 50px rgba(0,0,0,.5)}
+body.offline #sortieBtn,body.offline [data-bilan]{display:none}
+
+/* Emojis style Apple (images du site, voir emojify dans calendrier.js) */
+img.emo{display:inline-block;width:1.2em;height:1.2em;margin:0 .05em;vertical-align:-.22em;object-fit:contain;pointer-events:none}
