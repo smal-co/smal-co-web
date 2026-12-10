@@ -1188,12 +1188,16 @@
      ----------------------------------------------------------------- */
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     var hadSW = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.register('/sw.js').then(function (reg) {
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(function (reg) {
       // L'appli installée reste ouverte des jours : on vérifie s'il y a une nouvelle version à chaque retour dessus.
       document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update().catch(function () {}); });
     }).catch(function () {});
     // Nouvelle version active : on propose de recharger au lieu de couper l'écran en pleine saisie.
-    navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadSW) $('#updateBar').hidden = false; hadSW = true; });
+    // Sur l'écran de connexion (rien en cours de saisie), on recharge tout de suite.
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (hadSW && !$('#gate').hidden && !session) { location.reload(); return; }
+      if (hadSW) $('#updateBar').hidden = false; hadSW = true;
+    });
   }
   $('#updateBtn').addEventListener('click', function () { location.reload(); });
   // Réseau : bandeau hors connexion, puis rechargement des données au retour.
