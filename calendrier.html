@@ -39,11 +39,12 @@
   <div class="menu" id="meMenu" role="menu" hidden>
     <div class="menu-head"><span id="meAvBig"></span><span><b id="meName">–</b><small>Mon compte</small></span></div>
     <button type="button" role="menuitem" id="meProfile" data-profile="">Mon profil</button>
+    <button type="button" role="menuitem" id="teamBtn">Ma Team</button>
     <button type="button" role="menuitem" id="notifBtn">Notifications <span class="count" id="notifCount" hidden>0</span></button>
     <button type="button" role="menuitem" id="prefsBtn">Préférences des notifications</button>
-    <button type="button" role="menuitem" id="teamBtn">L'équipe</button>
     <button type="button" role="menuitem" id="adminBtn" hidden>Membres (admin)</button>
     <button type="button" role="menuitem" data-install hidden>Installer l'appli</button>
+    <a role="menuitem" class="menu-link" href="https://smal-co-web.pages.dev/" target="_blank" rel="noopener noreferrer">Site officiel SMAL &amp; CO ↗</a>
     <button type="button" role="menuitem" class="menu-out" id="logoutBtn">Se déconnecter</button>
   </div>
 </div></header>
@@ -260,11 +261,14 @@
   </div>
 </div>
 
-<!-- L'équipe : tous les membres actifs -->
+<!-- Ma Team : trombinoscope du pôle (uniquement les membres des pôles du compte) -->
 <div class="modal" id="teamModal" role="dialog" aria-modal="true" aria-labelledby="teamTitle">
   <div class="card">
-    <div class="eyebrow">Membres actifs</div>
-    <h2 class="disp" id="teamTitle">L'équipe</h2>
+    <div class="eyebrow" id="teamEyebrow">Membres actifs</div>
+    <div class="team-head">
+      <h2 class="disp" id="teamTitle">Ma Team</h2>
+      <div class="seg seg-team" id="teamSeg" role="group" aria-label="Pôle affiché" hidden><button type="button" data-t="velo" aria-pressed="false">Team Vélo</button><button type="button" data-t="trail" aria-pressed="false">Team Trail</button><button type="button" data-t="all" aria-pressed="false">Tous</button></div>
+    </div>
     <div class="team" id="teamList"></div>
     <div class="foot"><button type="button" class="btn" data-close>Fermer</button></div>
   </div>
