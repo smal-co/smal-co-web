@@ -1379,19 +1379,54 @@
   function link(c) { return location.origin + location.pathname + '#course=' + c.id; }
 
   /* -------------------------------------------------------------------
+     EMOJIS STYLE APPLE sur Windows / Linux / Android : les emojis connus
+     sont remplacés à l'affichage par l'image Apple hébergée sur le site
+     (img/emoji/, aucune requête externe). Le texte d'origine reste
+     intact (copie, WhatsApp) ; si l'image ne charge pas, l'emoji texte revient.
+     ----------------------------------------------------------------- */
+  var EMO = { '🚴‍♂️': '1f6b4-200d-2642-fe0f', '🏃‍♂️': '1f3c3-200d-2642-fe0f', '🚴': '1f6b4', '🏃': '1f3c3', '⚡': '26a1', '✅': '2705', '⚠️': '26a0-fe0f',
+    '🏁': '1f3c1', '🏷️': '1f3f7-fe0f', '👇': '1f447', '👉': '1f449', '💬': '1f4ac', '📅': '1f4c5', '📍': '1f4cd', '🔔': '1f514', '🗓️': '1f5d3-fe0f', '🙋': '1f64b', '🚗': '1f697' };
+  var EMO_RE = new RegExp(Object.keys(EMO).sort(function (a, b) { return b.length - a.length; }).join('|'), 'g');
+  var SKIP = { TEXTAREA: 1, INPUT: 1, OPTION: 1, SCRIPT: 1, STYLE: 1, TITLE: 1 };
+  function emojify(root) {
+    var tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [], n;
+    while ((n = tw.nextNode())) { EMO_RE.lastIndex = 0; if (EMO_RE.test(n.data) && !SKIP[n.parentNode.nodeName]) list.push(n); }
+    list.forEach(function (t) {
+      var frag = document.createDocumentFragment(), s = t.data, last = 0;
+      s.replace(EMO_RE, function (m, at) {
+        if (at > last) frag.appendChild(document.createTextNode(s.slice(last, at)));
+        var img = document.createElement('img');
+        img.className = 'emo'; img.alt = m; img.draggable = false; img.decoding = 'async'; img.src = '/img/emoji/' + EMO[m] + '.png';
+        img.onerror = function () { img.replaceWith(document.createTextNode(m)); };
+        frag.appendChild(img); last = at + m.length; return m;
+      });
+      if (last < s.length) frag.appendChild(document.createTextNode(s.slice(last)));
+      t.replaceWith(frag);
+    });
+  }
+  // Les appareils Apple affichent déjà ces emojis nativement : rien à charger.
+  if (!/Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent) && 'MutationObserver' in window) {
+    emojify(document.body);
+    new MutationObserver(function (ms) {
+      ms.forEach(function (m) { m.addedNodes.forEach(function (x) { if (x.nodeType === 1) emojify(x); else if (x.nodeType === 3 && x.parentNode) emojify(x.parentNode); }); });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  /* -------------------------------------------------------------------
      PONT WHATSAPP : message prêt à envoyer et carte bilan en image.
      Tout est fabriqué sur le téléphone (aucun serveur, aucune requête).
      ----------------------------------------------------------------- */
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function waText(c) {
     var sx = c.kind === 'sortie', g = going(c).map(function (r) { return r.prenom; });
-    return [(c.pole === 'velo' ? '🚴' : '🏃') + ' *' + (sx ? 'Sortie · ' : '') + c.nom + '*',
+    return [(sx ? '⚡' : '') + (c.pole === 'velo' ? '🚴‍♂️' : '🏃‍♂️') + ' *' + (sx ? 'Sortie · ' : '') + c.nom + '*',
       '📅 ' + cap(fmt(c.date_debut, { weekday: 'long', day: 'numeric', month: 'long' })) + (c.heure_depart ? (sx ? ' · RDV ' : ' · départ ') + c.heure_depart.replace(':', 'h') : ''),
       c.lieu ? '📍 ' + c.lieu : null,
       c.categorie ? (sx ? '⚡ ' : '🏷️ ') + c.categorie : null,
       '✅ ' + (sx ? 'Présents' : 'Partants') + ' (' + g.length + ') : ' + (g.length ? g.join(', ') : 'personne pour l’instant'),
       seats(c) ? '🚗 ' + plural(seats(c), 'place') + ' en covoiturage' : null,
-      '', (sx ? 'Tu en es ? 👉 ' : 'Réponds dans le calendrier 👉 ') + link(c)].filter(function (x) { return x !== null; }).join('\n');
+      '', (sx ? 'Tu en es ? 👉 ' : 'Réponds dans le calendrier 👉 ') + link(c),
+      '', '_Si tu veux connaître toutes les prochaines courses et sorties, rends-toi sur le calendrier de la Team SMAL & CO : https://smal-co-web.pages.dev/calendrier_'].filter(function (x) { return x !== null; }).join('\n');
   }
   // Téléphone : feuille de partage du système (WhatsApp, groupes…) ; ordinateur : WhatsApp Web.
   function shareWa(c) {
@@ -1410,8 +1445,9 @@
     var W = 1080, H = 1350, X = 72, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     var g = cv.getContext('2d'), acc = c.pole === 'velo' ? '#a66bff' : '#ff5e14', SANS = '-apple-system, "Segoe UI", Roboto, Arial, sans-serif';
     var ph = c.image ? privImg('course-photos', c.image).then(loadImg).catch(function () { return null; }) : Promise.resolve(null);
-    return Promise.all([ph, loadImg('/logos/smal-co-blanc.png').catch(function () { return null; })]).then(function (r) {
-      var img = r[0], logo = r[1], y;
+    var cp = EMO[c.pole === 'velo' ? '🚴‍♂️' : '🏃‍♂️'];
+    return Promise.all([ph, loadImg('/logos/smal-co-blanc.png').catch(function () { return null; }), loadImg('/img/emoji/' + cp + '.png').catch(function () { return null; })]).then(function (r) {
+      var img = r[0], logo = r[1], em = r[2], y;
       var bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#17171e'); bg.addColorStop(1, '#060608');
       g.fillStyle = bg; g.fillRect(0, 0, W, H);
       var halo = g.createRadialGradient(W * .85, H * .12, 0, W * .85, H * .12, W * .9); halo.addColorStop(0, acc + '55'); halo.addColorStop(1, acc + '00');
@@ -1424,7 +1460,8 @@
       } else y = 300;
       if (logo) g.drawImage(logo, X, X, 300, 300 * logo.height / logo.width);
       g.fillStyle = acc; g.font = '700 30px ' + SANS;
-      g.fillText(((c.kind === 'sortie' ? 'Sortie' : 'Bilan') + ' · Team ' + (c.pole === 'velo' ? 'Vélo' : 'Trail')).toUpperCase(), X, y);
+      if (em) g.drawImage(em, X, y - 36, 44, 44); else g.fillText(c.pole === 'velo' ? '🚴‍♂️' : '🏃‍♂️', X, y);
+      g.fillText(((c.kind === 'sortie' ? 'Sortie' : 'Bilan') + ' · Team ' + (c.pole === 'velo' ? 'Vélo' : 'Trail')).toUpperCase(), X + 60, y);
       g.fillStyle = '#fff'; g.font = '400 112px Impact, "Arial Black", ' + SANS;
       wrapTxt(g, c.nom.toUpperCase(), W - 2 * X).slice(0, 3).forEach(function (l) { y += 110; g.fillText(l, X, y); });
       g.fillStyle = 'rgba(255,255,255,.82)'; g.font = '500 38px ' + SANS;
