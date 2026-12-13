@@ -1634,9 +1634,11 @@
   // Pas de rechargement pendant une saisie (fenêtre ouverte, covoiturage, message en cours d'écriture).
   function quiet() { var a = document.activeElement; return !document.querySelector('.modal.on') && !st.covoitDraft && !(a && a.id === 'cmtText' && a.value); }
   // Économie de requêtes : le temps réel prévient des changements ; on ne relit tout (4 requêtes) que s'il est coupé
-  // (toutes les 5 min) ou au retour sur l'appli après plus de 2 min d'absence.
+  // (toutes les 5 min) ou au retour sur l'appli (écran d'accueil, onglet, page restaurée), au plus toutes les 15 s.
   setInterval(function () { if (!rtOk && document.visibilityState === 'visible' && quiet() && Date.now() - lastLoad > 290000) load(); }, 60000);
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - lastLoad > 120000) load(); });
+  function backToApp() { if (document.visibilityState === 'visible' && Date.now() - lastLoad > 15000) load(); }
+  document.addEventListener('visibilitychange', backToApp);
+  window.addEventListener('pageshow', function (e) { if (e.persisted) backToApp(); });
 
   /* -------------------------------------------------------------------
      APPLI INSTALLABLE (PWA)
@@ -1647,7 +1649,9 @@
     var hadSW = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(function (reg) {
       // L'appli installée reste ouverte des jours : on vérifie s'il y a une nouvelle version à chaque retour dessus.
-      document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update().catch(function () {}); });
+      function check() { if (!document.hidden) reg.update().catch(function () {}); }
+      document.addEventListener('visibilitychange', check);
+      window.addEventListener('pageshow', check);
     }).catch(function () {});
     // Nouvelle version active : on propose de recharger au lieu de couper l'écran en pleine saisie.
     // Sur l'écran de connexion (rien en cours de saisie), on recharge tout de suite.
@@ -1674,29 +1678,37 @@
   var installEvt = null;
   var ua = navigator.userAgent;
   var isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var isAndroid = /Android/.test(ua);
   var isMacSafari = !isIOS && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg|Firefox|OPR/.test(ua);
-  // Navigateur intégré d'une appli (Instagram, Facebook, Gmail…) : Apple y masque « Sur l'écran d'accueil ».
-  // shortcut: WhatsApp ouvre souvent les liens dans une vue Safari impossible à distinguer ; l'étape 0 du guide couvre ce cas.
-  var inApp = isIOS && (/FBAN|FBAV|Instagram|WhatsApp|GSA\/|Line\//.test(ua) || !/Safari\//.test(ua));
+  // Navigateur intégré d'une appli (WhatsApp, Messenger, Instagram, Google…) : l'installation y est impossible.
+  // shortcut: WhatsApp iPhone ouvre souvent les liens dans une vue Safari impossible à distinguer ; la note « Pas de barre Safari » du guide couvre ce cas.
+  var inApp = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Snapchat|TikTok|musical_ly/.test(ua) ||
+    (isIOS && (/GSA\//.test(ua) || !/Safari\//.test(ua))) || (isAndroid && /; wv\)/.test(ua));
+  var iosOther = isIOS && /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua);
+  // Guide affiché : un seul bloc data-os du #installModal (Chrome ordinateur sans invite → étapes du menu, comme Android).
+  var installOS = inApp ? 'inapp' : iosOther ? 'ios-other' : isIOS ? 'ios' : isMacSafari ? 'mac' : 'android';
   var installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   function showInstall(on) { document.querySelectorAll('[data-install]').forEach(function (b) { b.hidden = !on; }); }
-  if (!installed && (isIOS || isMacSafari)) showInstall(true);
+  if (!installed && (isIOS || isAndroid || isMacSafari)) showInstall(true);
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; showInstall(true); });
   window.addEventListener('appinstalled', function () { installEvt = null; showInstall(false); toast('Appli installée'); });
   document.addEventListener('click', function (e) {
     if (!e.target.closest('[data-install]')) return;
     if (installEvt) {
       installEvt.prompt();
-      installEvt.userChoice.then(function () { installEvt = null; showInstall(false); });
+      // L'invite ne sert qu'une fois : si on la refuse, le bouton reste et ouvre le guide manuel.
+      installEvt.userChoice.then(function (r) { installEvt = null; if (r.outcome === 'accepted') showInstall(false); });
       return;
     }
-    document.querySelectorAll('#installModal [data-os]').forEach(function (l) { l.hidden = l.dataset.os !== (isIOS ? 'ios' : 'mac'); });
-    $('#installInApp').hidden = !inApp;
-    $('#safariHint').hidden = !isIOS || inApp;
+    document.querySelectorAll('#installModal [data-os]').forEach(function (l) { l.hidden = l.dataset.os !== installOS; });
+    $('#safariHint').hidden = installOS !== 'ios';
     $('#installModal').classList.add('on');
   });
   // Écouteur posé directement sur le bouton (plus fiable au toucher sur Safari iPhone que l'écouteur global).
   $('#installClose').addEventListener('click', function () { $('#installModal').classList.remove('on'); });
+  document.querySelectorAll('[data-copy-link]').forEach(function (b) {
+    b.addEventListener('click', function () { copy(location.origin + '/calendrier', 'Lien copié : colle-le dans Safari ou Chrome'); });
+  });
 
   /* -------------------------------------------------------------------
      DÉMARRAGE
