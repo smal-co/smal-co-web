@@ -1634,9 +1634,11 @@
   // Pas de rechargement pendant une saisie (fenêtre ouverte, covoiturage, message en cours d'écriture).
   function quiet() { var a = document.activeElement; return !document.querySelector('.modal.on') && !st.covoitDraft && !(a && a.id === 'cmtText' && a.value); }
   // Économie de requêtes : le temps réel prévient des changements ; on ne relit tout (4 requêtes) que s'il est coupé
-  // (toutes les 5 min) ou au retour sur l'appli après plus de 2 min d'absence.
+  // (toutes les 5 min) ou au retour sur l'appli (écran d'accueil, onglet, page restaurée), au plus toutes les 15 s.
   setInterval(function () { if (!rtOk && document.visibilityState === 'visible' && quiet() && Date.now() - lastLoad > 290000) load(); }, 60000);
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - lastLoad > 120000) load(); });
+  function backToApp() { if (document.visibilityState === 'visible' && Date.now() - lastLoad > 15000) load(); }
+  document.addEventListener('visibilitychange', backToApp);
+  window.addEventListener('pageshow', function (e) { if (e.persisted) backToApp(); });
 
   /* -------------------------------------------------------------------
      APPLI INSTALLABLE (PWA)
@@ -1647,7 +1649,9 @@
     var hadSW = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(function (reg) {
       // L'appli installée reste ouverte des jours : on vérifie s'il y a une nouvelle version à chaque retour dessus.
-      document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update().catch(function () {}); });
+      function check() { if (!document.hidden) reg.update().catch(function () {}); }
+      document.addEventListener('visibilitychange', check);
+      window.addEventListener('pageshow', check);
     }).catch(function () {});
     // Nouvelle version active : on propose de recharger au lieu de couper l'écran en pleine saisie.
     // Sur l'écran de connexion (rien en cours de saisie), on recharge tout de suite.
