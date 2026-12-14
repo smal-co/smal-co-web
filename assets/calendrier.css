@@ -765,3 +765,12 @@ body[data-view=all] .hero::before{background-image:url(../img/calendrier/fond-to
   .mghost{display:grid;gap:1px;opacity:.5;pointer-events:none;-webkit-mask-image:linear-gradient(to left,#000 35%,transparent);mask-image:linear-gradient(to left,#000 35%,transparent)}
   .mghost>.day{border-radius:10px 0 0 10px;background:rgba(255,255,255,.03);min-height:0;overflow:hidden}
 }
+
+/* Mode d'emploi : bouton « ? » discret à côté de l'avatar, sections repliables */
+.help-btn{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);color:var(--muted);font:600 15px/1 var(--sans);display:grid;place-items:center}
+.help-btn:hover,.help-btn:focus-visible{color:var(--text);border-color:var(--acc)}
+/* Les onglets restent centrés ; « ? » colle à l'avatar (un seul pôle : onglets masqués, « ? » passe à droite) */
+.top-in:has(.help-btn) .tabs{margin:0 auto}
+body[data-poles=velo] .help-btn,body[data-poles=trail] .help-btn{margin-left:auto}
+.top-in .help-btn + .me-btn{margin-left:0}
+.help .more{margin-top:10px}.help .steps{margin:0;padding:0 16px 14px 34px;display:grid;gap:8px;font-size:14px;line-height:1.45;color:var(--muted)}.help .steps b{color:var(--text)}

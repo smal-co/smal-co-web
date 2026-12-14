@@ -1276,6 +1276,7 @@
     $('#statsModal').classList.add('on');
   }
   $('#statsBtn').addEventListener('click', openStats);
+  document.querySelectorAll('[data-help]').forEach(function (b) { b.addEventListener('click', function () { $('#helpModal').classList.add('on'); }); });
 
   function openProfile(id) {
     var p = profile(id); if (!p) return;
