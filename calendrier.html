@@ -175,6 +175,8 @@
       <label data-only="sortie">Heure du rendez-vous *<input type="time" id="fTimeX"></label>
       <label data-only="sortie">Allure / distance<input id="fPace" maxlength="80" placeholder="28-30 km/h · 80 km"></label>
       <label class="full" data-only="course">Lien d'inscription<input id="fUrl" maxlength="300" inputmode="url" placeholder="https://…"></label>
+      <!-- Ma participation : un seul statut (coureur OU staff), comme dans la fiche -->
+      <label class="full" data-only="course">Ma participation<select id="fMine"><option value="">Aucun</option><option value="partant">✓ Partant</option><option value="inscrit">★ Inscrit</option><option value="staff">🚗 Staff (voiture, ravito, assistance)</option><option value="pas-dispo">✕ Pas dispo</option></select></label>
       <!-- Photo de la course (bandeau de la fiche, aperçu dans les listes) -->
       <div class="full fphoto" data-only="course">
         <span class="ph banner in" id="fPhotoPrev" hidden></span>

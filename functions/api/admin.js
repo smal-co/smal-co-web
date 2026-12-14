@@ -178,7 +178,7 @@ async function migrationRun(req, env) {
 
   // 3. Les réponses des membres associés à un compte.
   const parts = old.reponses.filter((r) => mapping[r.membre_id] && eventId[r.course_id]).map((r) => ({
-    event_id: eventId[r.course_id], user_id: mapping[r.membre_id], status: r.statut, staff_available: Boolean(r.dispo_staff),
+    event_id: eventId[r.course_id], user_id: mapping[r.membre_id], status: r.statut, staff_available: Boolean(r.dispo_staff) && r.statut === 'pas-dispo',
     carpool: r.statut === 'pas-dispo' ? '' : r.covoit || '', carpool_seats: r.statut === 'pas-dispo' ? 0 : r.covoit_places || 0,
     carpool_city: r.statut === 'pas-dispo' ? null : r.covoit_ville || null,
   }));
