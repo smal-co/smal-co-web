@@ -719,6 +719,7 @@
      Affichage immédiat (optimiste), puis enregistrement ; en cas d'échec
      on recharge pour revenir à l'état réel.
      ----------------------------------------------------------------- */
+  var respQ = Promise.resolve();
   function respond(c, patch) {
     var m = mine(c) || {};
     var rep = Object.assign({ statut: m.statut, covoit: m.covoit || '', covoit_places: m.covoit_places || 0, covoit_ville: m.covoit_ville || '' }, patch);
@@ -727,7 +728,8 @@
     var local = { membre_id: st.moi, prenom: session.prenom, ...rep };
     c.reponses = c.reponses.filter(function (r) { return r.membre_id !== st.moi; }).concat([local]);
     st.covoitDraft = null; st.picked = patch.statut || null; render();
-    api('respond', { course_id: c.id, reponse: rep }).then(function () { toast('Réponse enregistrée'); })
+    // Envois à la file : deux touches rapides (Staff puis Partant) arrivent en base dans le bon ordre.
+    respQ = respQ.then(function () { return api('respond', { course_id: c.id, reponse: rep }); }).then(function () { toast('Réponse enregistrée'); })
       .catch(function (err) { toast(err.message); load(); });
   }
 

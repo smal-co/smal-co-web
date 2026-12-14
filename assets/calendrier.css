@@ -776,3 +776,4 @@ body[data-poles=velo] .help-btn,body[data-poles=trail] .help-btn{margin-left:aut
 .help .more{margin-top:10px}.help .steps{margin:0;padding:0 16px 14px 34px;display:grid;gap:8px;font-size:14px;line-height:1.45;color:var(--muted)}.help .steps b{color:var(--text)}
 .help .golden{margin-top:14px;padding:14px 16px;border:1px solid var(--warn);border-left-width:4px;border-radius:12px;background:color-mix(in srgb,var(--warn) 12%,transparent);font-size:14px;line-height:1.45}
 .help .golden>b{display:block;color:var(--warn);margin-bottom:6px}.help .golden p{margin:6px 0 0;color:var(--muted)}.help .golden p b{color:var(--text)}
+@media(max-width:400px){.help-btn{display:none}} /* petits téléphones : l'aide reste dans le menu du compte */
