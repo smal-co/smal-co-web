@@ -1,5 +1,5 @@
 # En-têtes de sécurité Cloudflare Pages (appliqués à toutes les pages), vérifiés chaque jour par .github/workflows/securite.yml
-# CSP : scripts uniquement du site + Leaflet (unpkg, avec SRI) ; seul script inline autorisé par son empreinte :
+# CSP : scripts uniquement du site + Leaflet (partenaires) et lightweight-charts (stats), limités à leur dossier versionné sur unpkg, avec SRI ; seul script inline autorisé par son empreinte :
 #   document.documentElement.classList.add('js')   -> si vous le modifiez, recalculez le sha256 ci-dessous.
 # 'unsafe-inline' reste nécessaire pour les styles (attributs style="--d:80ms" dans le HTML), pas pour les scripts.
 /*
@@ -11,7 +11,7 @@
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Resource-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-Du+OJKJSbdUgz5nrHeWWINvez6XKDDU/tyj/5c2uvwo=' https://unpkg.com; frame-src 'none'; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://tile.openstreetmap.org; font-src 'self'; media-src 'self'; connect-src 'self' https://qjbzdwdziwbzaontfyeq.supabase.co wss://qjbzdwdziwbzaontfyeq.supabase.co https://rycgmzazuydyvjszgnje.supabase.co wss://rycgmzazuydyvjszgnje.supabase.co; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-Du+OJKJSbdUgz5nrHeWWINvez6XKDDU/tyj/5c2uvwo=' https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/lightweight-charts@5.3.0/; frame-src 'none'; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: https://unpkg.com/leaflet@1.9.4/ https://tile.openstreetmap.org; font-src 'self'; media-src 'self'; connect-src 'self' https://qjbzdwdziwbzaontfyeq.supabase.co wss://qjbzdwdziwbzaontfyeq.supabase.co https://rycgmzazuydyvjszgnje.supabase.co wss://rycgmzazuydyvjszgnje.supabase.co; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests
 
 # Cache navigateur : la police ne change jamais ; les photos 7 jours (pas "immutable" : une photo remplacée sous le même nom doit finir par se mettre à jour)
 /fonts/*
