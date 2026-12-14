@@ -30,9 +30,10 @@
   var MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   var DOW = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
   var COLOR = { velo: 'var(--velo)', trail: 'var(--trail)' };
-  var STATUTS = [['partant', 'Partant'], ['inscrit', 'Inscrit'], ['peut-etre', 'Peut-être'], ['pas-dispo', 'Pas dispo']];
-  var LABEL = {}; STATUTS.forEach(function (s) { LABEL[s[0]] = s[1]; });
-  var ICON = { partant: '✓', inscrit: '★', 'peut-etre': '?', 'pas-dispo': '✕' };
+  // Un seul statut par course : coureur (partant / inscrit) OU staff OU pas dispo. « Peut-être » ne reste que pour les anciennes réponses.
+  var STATUTS = [['partant', 'Partant'], ['inscrit', 'Inscrit'], ['staff', 'Staff'], ['pas-dispo', 'Pas dispo']];
+  var LABEL = { 'peut-etre': 'Peut-être' }; STATUTS.forEach(function (s) { LABEL[s[0]] = s[1]; });
+  var ICON = { partant: '✓', inscrit: '★', staff: '🚗', 'pas-dispo': '✕' };
 
   function $(sel) { return document.querySelector(sel); }
 
@@ -139,8 +140,9 @@
         var by = {};
         parts.forEach(function (x) {
           (by[x.event_id] = by[x.event_id] || []).push({
-            course_id: x.event_id, membre_id: x.user_id, prenom: name[x.user_id] || '?', statut: x.status,
-            dispo_staff: x.staff_available, covoit: x.carpool, covoit_places: x.carpool_seats, covoit_ville: x.carpool_city
+            // En base, Staff = 'pas-dispo' + staff_available ; un ancien doublon coureur + staff compte comme coureur (migration 010).
+            course_id: x.event_id, membre_id: x.user_id, prenom: name[x.user_id] || '?', statut: x.status === 'pas-dispo' && x.staff_available ? 'staff' : x.status,
+            covoit: x.carpool, covoit_places: x.carpool_seats, covoit_ville: x.carpool_city
           });
         });
         var limit = Date.now() - 30 * 864e5, courses = [], corbeille = [];
@@ -184,9 +186,10 @@
         .then(function (rows) { if (!rows.length) throw err('Seuls le créateur de la course et les admins peuvent la restaurer.', 403); return { id: p.id }; });
     },
     respond: function (p) {
-      var r = p.reponse, cv = r.statut === 'pas-dispo' ? '' : (r.covoit || '');
+      var r = p.reponse, out = r.statut === 'pas-dispo' || r.statut === 'staff', cv = out ? '' : (r.covoit || '');
+      if (!r.statut) return sb.from('event_participants').delete().eq('event_id', p.course_id).eq('user_id', session.membre).then(chk); // « Aucun »
       return sb.from('event_participants').upsert({
-        event_id: p.course_id, user_id: session.membre, status: r.statut, staff_available: !!r.dispo_staff, carpool: cv,
+        event_id: p.course_id, user_id: session.membre, status: r.statut === 'staff' ? 'pas-dispo' : r.statut, staff_available: r.statut === 'staff', carpool: cv,
         carpool_seats: cv === 'propose' ? Math.max(1, Math.min(8, Number(r.covoit_places) || 1)) : 0,
         carpool_city: cv ? (String(r.covoit_ville || '').trim().slice(0, 40) || null) : null
       }, { onConflict: 'event_id,user_id' }).then(chk);
@@ -403,8 +406,7 @@
   function mine(c) { return c.reponses.find(function (r) { return r.membre_id === st.moi; }); }
   function going(c) { return c.reponses.filter(function (r) { return r.statut === 'partant' || r.statut === 'inscrit'; }); }
   function iGo(c) { var m = mine(c); return !!m && (m.statut === 'partant' || m.statut === 'inscrit'); }
-  // « Pas dispo » = je ne cours pas ; on peut quand même aider en staff (blessé, repos…).
-  function staffers(c) { return c.reponses.filter(function (r) { return r.dispo_staff; }); }
+  function staffers(c) { return c.reponses.filter(function (r) { return r.statut === 'staff'; }); }
   function seats(c) { return c.reponses.filter(function (r) { return r.covoit === 'propose'; }).reduce(function (n, r) { return n + r.covoit_places; }, 0); }
   function seekers(c) { return c.reponses.filter(function (r) { return r.covoit === 'cherche'; }); }
 
@@ -502,8 +504,7 @@
   // Liste « À venir » avec les badges.
   function badges(c) {
     var g = going(c).length; var m = mine(c); var tags = [];
-    if (m && m.statut !== 'pas-dispo') tags.push(h('span', { class: 'tag me' }, LABEL[m.statut] + (m.dispo_staff ? ' + staff' : '')));
-    else if (m && m.dispo_staff) tags.push(h('span', { class: 'tag me' }, 'Staff'));
+    if (m && m.statut !== 'pas-dispo') tags.push(h('span', { class: 'tag me' }, LABEL[m.statut]));
     tags.push(h('span', { class: 'tag' + (g ? ' go' : '') }, plural(g, 'partant')));
     if (c.engagement_equipe && c.min_coureurs && g < c.min_coureurs) tags.push(h('span', { class: 'tag need' }, 'Équipe ' + g + '/' + c.min_coureurs));
     if (c.staff_requis && !staffers(c).length) tags.push(h('span', { class: 'tag need' }, 'Staff recherché'));
@@ -596,15 +597,13 @@
           h('span', { class: 'meta' }, plural(going(c).length, 'présent')))
         : h('div', null, h('div', { class: 'sec-t' }, 'Ma réponse'),
           h('div', { class: 'rsvp', role: 'group', 'aria-label': 'Ma réponse' }, STATUTS.map(function (s) {
-            return h('button', { type: 'button', class: 'st-' + s[0] + (pick === s[0] ? ' pop' : ''), 'data-st': s[0], 'aria-pressed': String(m.statut === s[0]) },
-              h('span', { class: 'dot', 'aria-hidden': 'true' }, ICON[s[0]]), h('span', { class: 'lbl' }, s[1]));
+            var st0 = s[0] === 'staff';
+            return h('button', { type: 'button', class: 'st-' + s[0] + (pick === s[0] ? ' pop' : ''), 'data-st': s[0], 'aria-pressed': String(m.statut === s[0]), title: st0 ? 'Voiture, ravito, assistance' : null },
+              h('span', { class: 'dot', 'aria-hidden': 'true' }, ICON[s[0]]), h('span', { class: 'lbl' }, s[1]), st0 ? h('span', { class: 'sub' }, 'Voiture, ravito…') : null);
           }))),
-        sx ? null : h('div', { class: 'box' },
-          h('div', null, h('b', { style: 'font-size:14px' }, 'Dispo en staff'), h('div', { class: 'meta' }, 'Voiture, ravito, assistance…')),
-          h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(!!m.dispo_staff), 'data-staff': true, 'aria-label': 'Dispo en staff' })),
 
         // Covoiturage
-        m.statut && m.statut !== 'pas-dispo' ? h('div', { class: 'covoit' },
+        m.statut && m.statut !== 'pas-dispo' && m.statut !== 'staff' ? h('div', { class: 'covoit' },
           h('div', { class: 'sec-t' }, 'Covoiturage'),
           h('div', { class: 'seg3' }, [['', 'Rien'], ['propose', 'J\'ai des places'], ['cherche', 'Je cherche']].map(function (o) {
             return h('button', { type: 'button', 'data-cv': o[0], 'aria-pressed': String(cv.covoit === o[0]) }, o[1]);
@@ -623,7 +622,7 @@
         : h('div', { class: 'people' },
           h('h5', null, 'Inscrits (' + by('inscrit').length + ')'), ppl(by('inscrit')),
           h('h5', null, 'Partants (' + by('partant').length + ')'), ppl(by('partant')),
-          h('h5', null, 'Peut-être (' + by('peut-etre').length + ')'), ppl(by('peut-etre')),
+          by('peut-etre').length ? h('h5', null, 'Peut-être (' + by('peut-etre').length + ')') : null, by('peut-etre').length ? ppl(by('peut-etre')) : null,
           h('h5', null, 'Staff (' + staffers(c).length + ')'), ppl(staffers(c)),
           h('h5', null, 'Places en voiture (' + seats(c) + ')'), ppl(c.reponses.filter(function (r) { return r.covoit === 'propose'; }), function (r) { return ' · ' + r.covoit_places + ' pl.' + (r.covoit_ville ? ' depuis ' + r.covoit_ville : ''); }),
           h('h5', null, 'Cherchent une place (' + seekers(c).length + ')'), ppl(seekers(c), function (r) { return r.covoit_ville ? ' · ' + r.covoit_ville : ''; })),
@@ -722,9 +721,9 @@
      ----------------------------------------------------------------- */
   function respond(c, patch) {
     var m = mine(c) || {};
-    var rep = Object.assign({ statut: m.statut, dispo_staff: !!m.dispo_staff, covoit: m.covoit || '', covoit_places: m.covoit_places || 0, covoit_ville: m.covoit_ville || '' }, patch);
-    if (!rep.statut) { toast('Choisis d\'abord Partant, Inscrit, Peut-être ou Pas dispo'); return; }
-    if (rep.statut === 'pas-dispo') { rep.covoit = ''; rep.covoit_places = 0; rep.covoit_ville = ''; }
+    var rep = Object.assign({ statut: m.statut, covoit: m.covoit || '', covoit_places: m.covoit_places || 0, covoit_ville: m.covoit_ville || '' }, patch);
+    if (!rep.statut) { toast('Choisis d\'abord Partant, Inscrit, Staff ou Pas dispo'); return; }
+    if (rep.statut === 'pas-dispo' || rep.statut === 'staff') { rep.covoit = ''; rep.covoit_places = 0; rep.covoit_ville = ''; }
     var local = { membre_id: st.moi, prenom: session.prenom, ...rep };
     c.reponses = c.reponses.filter(function (r) { return r.membre_id !== st.moi; }).concat([local]);
     st.covoitDraft = null; st.picked = patch.statut || null; render();
@@ -757,6 +756,7 @@
     v('#fUrl', c && c.lien_inscription); v('#fTeamMin', c && c.min_coureurs); v('#fStaffRoles', c && c.roles_staff); v('#fNotes', c && c.infos);
     v('#fKm', c && c.distance_km); $('#fDplus').value = c && c.denivele_m != null ? c.denivele_m : ''; v('#fOrga', c && c.organisateur); v('#fSite', c && c.site_web);
     $('#fTeam').checked = !!(c && c.engagement_equipe); $('#fStaff').checked = !!(c && c.staff_requis);
+    var me0 = c && mine(c); $('#fMine').value = me0 && LABEL[me0.statut] && me0.statut !== 'peut-etre' ? me0.statut : '';
     fPhoto = { blob: null, remove: false }; $('#fPhoto').value = ''; showFormPhoto(null);
     if (c && c.image) privImg('course-photos', c.image).then(function (src) { if (!fPhoto.blob && !fPhoto.remove) showFormPhoto(src); }, function () {});
     $('#fErr').textContent = ''; $('#fForce').hidden = true;
@@ -791,7 +791,11 @@
     $('#fSave').disabled = true; $('#fErr').textContent = '';
     api('saveCourse', { course: c, version: old ? old.modifie_le : undefined, forcer: !!forcer }).then(function (d) {
       // La course est enregistrée : un échec de la photo ne doit pas la faire ressaisir (doublon).
-      return savePhoto(d.course.id, old && old.image).catch(function (e2) { toast(e2.message); }).then(function () { return d; });
+      // Ma participation (un seul statut) : enregistrée seulement si elle change.
+      var was = old && mine(old), want = c.kind === 'sortie' ? null : $('#fMine').value;
+      var rsvp = want === null || want === ((was && was.statut) || '') || (!want && !was) ? Promise.resolve()
+        : api('respond', { course_id: d.course.id, reponse: { statut: want, covoit: (want !== 'staff' && want !== 'pas-dispo' && was && was.covoit) || '', covoit_places: was && was.covoit_places, covoit_ville: was && was.covoit_ville } });
+      return rsvp.catch(function (e2) { toast(e2.message); }).then(function () { return savePhoto(d.course.id, old && old.image); }).catch(function (e2) { toast(e2.message); }).then(function () { return d; });
     }).then(function (d) {
       $('#formModal').classList.remove('on');
       var d0 = parse(d.course.date_debut); st.month = new Date(d0.getFullYear(), d0.getMonth(), 1);
@@ -1598,7 +1602,6 @@
     if (t.closest('[data-close]') || t.classList.contains('modal')) { document.querySelectorAll('.modal').forEach(function (m) { m.classList.remove('on'); }); return; }
     var c = st.open && course(st.open); if (!c) return;
     var sb = t.closest('[data-st]'); if (sb) { respond(c, { statut: sb.dataset.st }); return; }
-    if (t.closest('[data-staff]')) { var m = mine(c); respond(c, { dispo_staff: !(m && m.dispo_staff) }); return; }
     var cvb = t.closest('[data-cv]');
     if (cvb) {
       var mm = mine(c) || {};
