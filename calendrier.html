@@ -35,6 +35,7 @@
     <button type="button" role="tab" data-d="all" aria-selected="false"><i></i>Tout</button>
   </nav>
   <!-- Compte : photo ronde en haut à droite, ouvre le menu (profil, notifications, déconnexion) -->
+  <button type="button" class="help-btn" data-help aria-label="Mode d'emploi / Aide" title="Mode d'emploi / Aide">?</button>
   <button type="button" class="me-btn" id="meBtn" aria-label="Mon compte" aria-haspopup="menu" aria-expanded="false" aria-controls="meMenu" hidden><span id="meAv"></span><span class="me-dot" id="meDot" hidden></span></button>
   <div class="menu" id="meMenu" role="menu" hidden>
     <div class="menu-head"><span id="meAvBig"></span><span><b id="meName">–</b><small>Mon compte</small></span></div>
@@ -43,6 +44,7 @@
     <button type="button" role="menuitem" id="notifBtn">Notifications <span class="count" id="notifCount" hidden>0</span></button>
     <button type="button" role="menuitem" id="prefsBtn">Préférences des notifications</button>
     <button type="button" role="menuitem" id="adminBtn" hidden>Membres (admin)</button>
+    <button type="button" role="menuitem" data-help>Mode d'emploi / Aide</button>
     <button type="button" role="menuitem" data-install hidden>Installer l'appli</button>
     <a role="menuitem" class="menu-link" href="https://smal-co-web.pages.dev/" target="_blank" rel="noopener noreferrer">Site officiel SMAL &amp; CO ↗</a>
     <button type="button" role="menuitem" class="menu-out" id="logoutBtn">Se déconnecter</button>
@@ -274,6 +276,55 @@
     <h2 class="disp" id="statsTitle">Statistiques</h2>
     <div id="statsBody"></div>
     <div class="foot"><button type="button" class="btn primary" data-close>Fermer</button></div>
+  </div>
+</div>
+
+<!-- Mode d'emploi / Aide (ouvert par le bouton « ? » et le menu du compte) -->
+<div class="modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+  <div class="card help">
+    <div class="eyebrow">Aide</div>
+    <h2 class="disp" id="helpTitle">Mode d'emploi SMAL &amp; CO</h2>
+    <details class="more" open>
+      <summary>1. L'ordre idéal en 4 étapes</summary>
+      <ol class="steps">
+        <li><b>Complète ton profil</b> (menu du compte › « Mon profil ») : ta ville, tes disciplines et spécialités servent au covoiturage et à l'annuaire <b>Ma Team</b>.</li>
+        <li><b>Consulte ou ajoute un événement</b> : les onglets <b>Vélo</b>, <b>Trail</b> ou <b>Tout</b> en haut filtrent ton pôle.</li>
+        <li><b>Indique ta présence systématiquement</b> : ouvre chaque fiche course et touche ton statut.</li>
+        <li><b>Organise le trajet et partage</b> : propose ou demande une place en voiture, puis partage la fiche sur WhatsApp.</li>
+      </ol>
+    </details>
+    <details class="more">
+      <summary>2. Les boutons d'action</summary>
+      <ul class="steps">
+        <li><b>+ Ajouter une course</b> : une compétition officielle, cyclosportive, trail ou événement programmé (lieu, catégorie, lien d'inscription, besoins staff, covoiturage).</li>
+        <li><b>⚡ Sortie express</b> : une sortie d'entraînement ou un run improvisé entre membres, en 10 secondes, sans gestion d'inscription.</li>
+        <li><b>Message du lundi</b> : le récapitulatif des courses de la semaine, prêt à copier-coller sur WhatsApp.</li>
+        <li><b>Statistiques</b> : les compteurs de participation et l'activité de la team sur la saison.</li>
+      </ul>
+    </details>
+    <details class="more">
+      <summary>3. Les 4 statuts (un seul par course)</summary>
+      <ul class="steps">
+        <li><b>✓ Partant</b> : tu as prévu d'y aller (ouvre le covoiturage).</li>
+        <li><b>★ Inscrit</b> : ton inscription / dossard est validé (ouvre le covoiturage).</li>
+        <li><b>🚗 Staff</b> : tu viens en soutien sans courir (voiture suiveuse, ravito, photos, assistance). Ce choix te retire automatiquement de la liste des coureurs.</li>
+        <li><b>✕ Pas dispo</b> : tu ne participes pas.</li>
+      </ul>
+    </details>
+    <div class="golden" role="note">
+      <b>4. Règle d'or &amp; rigueur d'équipe</b>
+      <p>Tout membre qui n'indique <b>aucune réponse</b> sur une course est <b>compté d'office comme absent</b>, même s'il vient finalement sur place le jour J. Sinon le covoiturage, le staff et les statistiques de la team sont faussés.</p>
+      <p>Prends le réflexe de te connecter régulièrement au calendrier pour renseigner ta présence (ou ton absence) <b>avant chaque événement</b>.</p>
+    </div>
+    <details class="more">
+      <summary>5. Covoiturage, discussion et appli</summary>
+      <ul class="steps">
+        <li><b>Covoiturage</b> : dès que tu es <b>Partant</b> ou <b>Inscrit</b>, choisis « J'ai des places » (indique le nombre de places et ta ville de départ) ou « Je cherche », puis touche <b>OK</b>.</li>
+        <li><b>Discussion</b> : en bas de chaque fiche course, le fil de discussion permet de s'organiser entre membres (horaires, rendez-vous…).</li>
+        <li><b>Appli</b> : installe le calendrier sur ton téléphone pour l'ouvrir comme une appli et recevoir les notifications.</li>
+      </ul>
+    </details>
+    <div class="foot"><button type="button" class="btn primary" data-install hidden>Installer l'appli sur mon téléphone</button><button type="button" class="btn" data-close>Fermer</button></div>
   </div>
 </div>
 
