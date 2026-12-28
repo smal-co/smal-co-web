@@ -397,3 +397,13 @@
     send('clic', href ? label + ' → ' + href : label);
   }, { capture: true, passive: true });
 })();
+(function () {
+  // Vidéos en lecture auto : chargées seulement à l'approche (data-src), pour ne pas télécharger plusieurs Mo à l'ouverture en 4G
+  var vids = document.querySelectorAll('video[data-src]');
+  function load(v) { v.src = v.getAttribute('data-src'); v.removeAttribute('data-src'); var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+  if (!('IntersectionObserver' in window)) { vids.forEach(load); return; }
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); load(e.target); } });
+  }, { rootMargin: '300px 0px' });
+  vids.forEach(function (v) { io.observe(v); });
+})();

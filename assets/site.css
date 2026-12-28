@@ -1239,3 +1239,15 @@ h1,h2,h3,h4,.hero-title,.showcase-label,.story .step-txt time{font-family:var(--
 .nl-item .event-gallery.gallery-4>:is(img,video){display:block;grid-column:auto;grid-row:auto;width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;object-position:center top;border-radius:12px!important}
 .nl-item .event-gallery.gallery-4>video{object-position:center}
 @media (max-width:640px){.nl-item .event-gallery.gallery-4{grid-template-columns:repeat(2,1fr)}}
+/* Mobile : garde-fous contre le défilement horizontal (titres en très gros caractères, boutons avec une adresse e-mail) */
+h1,h2,h3,.h-xl,.h-lg{overflow-wrap:break-word}
+.btn{max-width:100%;overflow-wrap:anywhere}
+/* Mobile soigné : grands titres à la bonne taille, boutons pleine largeur, pied de page en 2 colonnes, menu des mois qui s'estompe */
+@media (max-width:480px){
+ .h-xl,.cta-final .h-xl{font-size:clamp(30px,10.5vw,44px)}
+ .cta-row{flex-direction:column;align-items:stretch}
+ .cta-row .btn{width:100%}
+ .foot nav ul{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+ .nl-nav .wrap{-webkit-mask-image:linear-gradient(90deg,#000 80%,transparent);mask-image:linear-gradient(90deg,#000 80%,transparent)}
+}
+@media (max-width:640px){.nl-month-count,.contrib-tag{font-size:12px}}
